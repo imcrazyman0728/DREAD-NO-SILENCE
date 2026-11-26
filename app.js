@@ -35,6 +35,7 @@
 
   const gmControls = document.getElementById("gm-controls");
   const riggedDiceInput = document.getElementById("rigged-dice-input");
+  const npcColorInput = document.getElementById("npc-color-input");
   const npcNameInput = document.getElementById("npc-name-input");
   const btnAddNpc = document.getElementById("btn-add-npc");
   const npcListEl = document.getElementById("npc-list");
@@ -61,9 +62,9 @@
     connections: new Map(),
     // Client-only: DataConnection to Host
     hostConn: null,
-    // Host-only: string[]
+    // Host-only: Array<{ name: string, color: string }>
     npcs: [],
-    // All: [{ time, kind, sender, isGm, isNpc, text }]
+    // All: [{ time, kind, sender, isGm, isNpc, npcColor, text }]
     logHistory: [],
   };
 
@@ -97,15 +98,31 @@
     return now.toTimeString().slice(0, 5);
   }
 
+  function sanitizeHexColor(color) {
+    return typeof color === "string" && /^#[0-9a-fA-F]{6}$/.test(color)
+      ? color
+      : "#6fd6c4";
+  }
+
   function appendLog({
     kind = "chat",
     sender = "",
     isGm = false,
     isNpc = false,
+    npcColor = "",
     text = "",
     time = formatTime(),
   }) {
-    state.logHistory.push({ time, kind, sender, isGm, isNpc, text });
+    const resolvedNpcColor = isNpc ? sanitizeHexColor(npcColor) : "";
+    state.logHistory.push({
+      time,
+      kind,
+      sender,
+      isGm,
+      isNpc,
+      npcColor: resolvedNpcColor,
+      text,
+    });
 
     const row = document.createElement("div");
     row.className = "log-entry";
@@ -126,6 +143,7 @@
       const senderSpan = document.createElement("span");
       senderSpan.className = senderClass;
       senderSpan.textContent = isNpc ? `[NPC] ${sender}` : sender;
+      if (resolvedNpcColor) senderSpan.style.color = resolvedNpcColor;
       const msgSpan = document.createElement("span");
       msgSpan.className = "log-dice";
       msgSpan.textContent = text;
@@ -137,6 +155,10 @@
       senderSpan.textContent = `${isNpc ? `[NPC] ${sender}` : sender}:`;
       const msgSpan = document.createElement("span");
       msgSpan.textContent = text;
+      if (resolvedNpcColor) {
+        senderSpan.style.color = resolvedNpcColor;
+        msgSpan.style.color = resolvedNpcColor;
+      }
       row.appendChild(senderSpan);
       row.appendChild(msgSpan);
     }
@@ -232,29 +254,38 @@
   function getActiveGmSpeaker() {
     const val = speakerSelect.value;
     if (val && val.startsWith("npc:")) {
-      return { sender: val.slice(4), isGm: false, isNpc: true };
+      const name = val.slice(4);
+      const npc = state.npcs.find((n) => n.name === name);
+      return {
+        sender: name,
+        isGm: false,
+        isNpc: true,
+        npcColor: npc ? npc.color : "#6fd6c4",
+      };
     }
-    return { sender: state.gmName, isGm: true, isNpc: false };
+    return { sender: state.gmName, isGm: true, isNpc: false, npcColor: "" };
   }
 
   function renderNpcControls() {
     const prevSelection = speakerSelect.value;
 
     npcListEl.innerHTML = "";
-    state.npcs.forEach((npcName) => {
+    state.npcs.forEach((npc) => {
       const li = document.createElement("li");
       li.className = "npc-chip";
+      li.style.color = npc.color;
+      li.style.borderColor = npc.color;
 
       const nameSpan = document.createElement("span");
-      nameSpan.textContent = npcName;
+      nameSpan.textContent = npc.name;
 
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
       removeBtn.className = "npc-remove-btn";
-      removeBtn.setAttribute("aria-label", `${npcName} 삭제`);
+      removeBtn.setAttribute("aria-label", `${npc.name} 삭제`);
       removeBtn.textContent = "×";
       removeBtn.addEventListener("click", () => {
-        state.npcs = state.npcs.filter((n) => n !== npcName);
+        state.npcs = state.npcs.filter((n) => n.name !== npc.name);
         renderNpcControls();
       });
 
@@ -269,10 +300,10 @@
     gmOpt.textContent = `GM (${state.gmName})`;
     speakerSelect.appendChild(gmOpt);
 
-    state.npcs.forEach((npcName) => {
+    state.npcs.forEach((npc) => {
       const opt = document.createElement("option");
-      opt.value = `npc:${npcName}`;
-      opt.textContent = `NPC: ${npcName}`;
+      opt.value = `npc:${npc.name}`;
+      opt.textContent = `NPC: ${npc.name}`;
       speakerSelect.appendChild(opt);
     });
 
@@ -288,10 +319,15 @@
     if (!state.isHost) return;
     const name = npcNameInput.value.trim();
     if (!name) return;
-    if (!state.npcs.includes(name)) {
-      state.npcs.push(name);
-      renderNpcControls();
+    const color = sanitizeHexColor(npcColorInput.value);
+
+    const existing = state.npcs.find((n) => n.name === name);
+    if (existing) {
+      existing.color = color;
+    } else {
+      state.npcs.push({ name, color });
     }
+    renderNpcControls();
     speakerSelect.value = `npc:${name}`;
     npcNameInput.value = "";
   }
@@ -639,6 +675,7 @@
             sender: data.sender,
             isGm: data.isGm,
             isNpc: data.isNpc,
+            npcColor: data.npcColor,
             text: data.text,
           });
         } else if (data.type === "dice") {
@@ -647,6 +684,7 @@
             sender: data.sender,
             isGm: data.isGm,
             isNpc: data.isNpc,
+            npcColor: data.npcColor,
             text: data.text,
           });
         } else if (data.type === "log-import") {
@@ -698,9 +736,9 @@
     chatInput.value = "";
 
     if (state.isHost) {
-      const { sender, isGm, isNpc } = getActiveGmSpeaker();
-      const packet = { type: "chat", sender, isGm, isNpc, text };
-      appendLog({ kind: "chat", sender, isGm, isNpc, text });
+      const { sender, isGm, isNpc, npcColor } = getActiveGmSpeaker();
+      const packet = { type: "chat", sender, isGm, isNpc, npcColor, text };
+      appendLog({ kind: "chat", sender, isGm, isNpc, npcColor, text });
       broadcast(packet);
     } else if (state.hostConn && state.hostConn.open) {
       state.hostConn.send({ type: "chat", text });
@@ -711,11 +749,11 @@
     btn.addEventListener("click", () => {
       const sides = Number(btn.dataset.sides) || 20;
       if (state.isHost) {
-        const { sender, isGm, isNpc } = getActiveGmSpeaker();
+        const { sender, isGm, isNpc, npcColor } = getActiveGmSpeaker();
         const result = rollDiceWithRig(sides);
         const text = `d${sides} 주사위 굴림 → ${result}`;
-        const packet = { type: "dice", sender, isGm, isNpc, text };
-        appendLog({ kind: "dice", sender, isGm, isNpc, text });
+        const packet = { type: "dice", sender, isGm, isNpc, npcColor, text };
+        appendLog({ kind: "dice", sender, isGm, isNpc, npcColor, text });
         broadcast(packet);
       } else if (state.hostConn && state.hostConn.open) {
         state.hostConn.send({ type: "dice", sides });
@@ -727,11 +765,34 @@
     if (entry.kind === "system") {
       return `[${entry.time}] [SYSTEM] ${entry.text}`;
     }
-    const roleTag = entry.isGm ? "[GM] " : entry.isNpc ? "[NPC] " : "";
+    const roleTag = entry.isGm
+      ? "[GM] "
+      : entry.isNpc
+      ? `[NPC:${sanitizeHexColor(entry.npcColor)}] `
+      : "";
     if (entry.kind === "dice") {
       return `[${entry.time}] [DICE] ${roleTag}${entry.sender}: ${entry.text}`;
     }
     return `[${entry.time}] ${roleTag}${entry.sender}: ${entry.text}`;
+  }
+
+  function extractRoleTag(str) {
+    if (str.startsWith("[GM] ")) {
+      return { isGm: true, isNpc: false, npcColor: "", clean: str.slice(5) };
+    }
+    const npcColorMatch = str.match(/^\[NPC:(#[0-9a-fA-F]{6})\]\s+/);
+    if (npcColorMatch) {
+      return {
+        isGm: false,
+        isNpc: true,
+        npcColor: npcColorMatch[1],
+        clean: str.slice(npcColorMatch[0].length),
+      };
+    }
+    if (str.startsWith("[NPC] ")) {
+      return { isGm: false, isNpc: true, npcColor: "", clean: str.slice(6) };
+    }
+    return { isGm: false, isNpc: false, npcColor: "", clean: str };
   }
 
   function parseLogLine(line) {
@@ -748,9 +809,7 @@
 
     if (body.startsWith("[DICE] ")) {
       const rest = body.slice(7);
-      const isGm = rest.startsWith("[GM] ");
-      const isNpc = rest.startsWith("[NPC] ");
-      const clean = isGm ? rest.slice(5) : isNpc ? rest.slice(6) : rest;
+      const { isGm, isNpc, npcColor, clean } = extractRoleTag(rest);
       const sep = clean.indexOf(": ");
       if (sep !== -1) {
         return {
@@ -759,15 +818,14 @@
           sender: clean.slice(0, sep),
           isGm,
           isNpc,
+          npcColor,
           text: clean.slice(sep + 2),
         };
       }
       return { time, kind: "system", text: rest };
     }
 
-    const isGm = body.startsWith("[GM] ");
-    const isNpc = body.startsWith("[NPC] ");
-    const clean = isGm ? body.slice(5) : isNpc ? body.slice(6) : body;
+    const { isGm, isNpc, npcColor, clean } = extractRoleTag(body);
     const sep = clean.indexOf(": ");
     if (sep !== -1) {
       return {
@@ -776,6 +834,7 @@
         sender: clean.slice(0, sep),
         isGm,
         isNpc,
+        npcColor,
         text: clean.slice(sep + 2),
       };
     }
