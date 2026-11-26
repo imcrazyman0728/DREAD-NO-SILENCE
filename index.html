@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DREAD: NO SILENCE — TRPG 세션 로비</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-sigil" aria-hidden="true">◈</span>
+        <div>
+          <h1 class="brand-title">DREAD: NO SILENCE</h1>
+          <p class="brand-sub">TRPG 실시간 P2P 세션 로비</p>
+        </div>
+      </div>
+      <div id="connection-badge" class="badge badge-idle">오프라인</div>
+    </header>
+
+    <!-- 1. 초기 화면: 호스팅 또는 참가 선택 -->
+    <main id="view-home" class="view active">
+      <div class="mode-tabs" role="tablist">
+        <button id="tab-host" class="tab-btn active" role="tab" aria-selected="true" type="button">
+          세션 호스팅 (GM)
+        </button>
+        <button id="tab-join" class="tab-btn" role="tab" aria-selected="false" type="button">
+          세션 참가 (플레이어)
+        </button>
+      </div>
+
+      <!-- 호스트 설정 패널 -->
+      <section id="panel-host" class="card panel active" role="tabpanel">
+        <div class="card-header">
+          <h2>새 세션 호스팅</h2>
+          <p class="muted">플레이어 수와 각 플레이어의 이름을 미리 지정하세요. 참가자는 지정된 이름을 입력해야 입장할 수 있습니다.</p>
+        </div>
+
+        <form id="host-form" class="form-stack">
+          <div class="form-row">
+            <label for="host-gm-name">호스트(GM) 이름</label>
+            <input id="host-gm-name" type="text" value="GM" maxlength="24" required />
+          </div>
+
+          <div class="form-row">
+            <label for="player-count">플레이어 수 (1 ~ 12명)</label>
+            <div class="stepper">
+              <button id="btn-dec-players" class="btn btn-ghost" type="button" aria-label="플레이어 수 감소">−</button>
+              <input id="player-count" type="number" min="1" max="12" value="3" required />
+              <button id="btn-inc-players" class="btn btn-ghost" type="button" aria-label="플레이어 수 증가">+</button>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="label-row">
+              <label>플레이어별 이름 지정</label>
+              <span class="hint">중복 및 공백 불가</span>
+            </div>
+            <div id="player-slots-container" class="slots-grid"></div>
+          </div>
+
+          <div id="host-error" class="alert alert-error hidden" role="alert"></div>
+
+          <button id="btn-start-host" class="btn btn-primary btn-lg" type="submit">
+            호스팅 시작하기
+          </button>
+        </form>
+      </section>
+
+      <!-- 참가자 접속 패널 -->
+      <section id="panel-join" class="card panel" role="tabpanel">
+        <div class="card-header">
+          <h2>세션 참가하기</h2>
+          <p class="muted">호스트에게 받은 방 코드와 호스트가 지정한 본인의 플레이어 이름을 입력하세요.</p>
+        </div>
+
+        <form id="join-form" class="form-stack">
+          <div class="form-row">
+            <label for="join-room-id">방 코드 (Room ID)</label>
+            <input id="join-room-id" type="text" placeholder="예: DREAD-A1B2" autocomplete="off" required />
+          </div>
+
+          <div class="form-row">
+            <label for="join-player-name">플레이어 이름</label>
+            <input id="join-player-name" type="text" placeholder="호스트가 등록한 정확한 이름" maxlength="24" autocomplete="off" required />
+          </div>
+
+          <div id="join-error" class="alert alert-error hidden" role="alert"></div>
+
+          <button id="btn-join-room" class="btn btn-primary btn-lg" type="submit">
+            세션 입장하기
+          </button>
+        </form>
+      </section>
+    </main>
+
+    <!-- 2. 세션 로비 / 대기실 화면 -->
+    <main id="view-room" class="view">
+      <div class="room-grid">
+        <!-- 좌측: 방 정보 & 플레이어 명단 -->
+        <aside class="card sidebar-card">
+          <div class="room-meta">
+            <div class="meta-label">방 코드</div>
+            <div class="room-code-row">
+              <code id="display-room-id" class="room-code">---</code>
+              <button id="btn-copy-code" class="btn btn-sm btn-ghost" type="button">복사</button>
+            </div>
+            <button id="btn-copy-link" class="btn btn-sm btn-outline full-width" type="button">
+              초대 링크 복사
+            </button>
+            <p id="copy-feedback" class="copy-feedback muted"></p>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="roster-header">
+            <h3>플레이어 명단</h3>
+            <span id="roster-count" class="pill">0 / 0</span>
+          </div>
+          <ul id="roster-list" class="roster-list"></ul>
+
+          <div class="divider"></div>
+
+          <div class="my-identity">
+            <span class="muted">내 역할:</span>
+            <strong id="display-my-role">---</strong>
+          </div>
+
+          <button id="btn-leave-room" class="btn btn-danger full-width" type="button">
+            세션 나가기
+          </button>
+        </aside>
+
+        <!-- 우측: 실시간 통신 확인용 세션 로그 & 채팅 / 주사위 -->
+        <section class="card stage-card">
+          <div class="stage-header">
+            <div>
+              <h2>세션 로그</h2>
+              <p class="muted">연결 상태 확인 및 실시간 메시지·주사위 테스트</p>
+            </div>
+            <div class="quick-dice">
+              <button class="btn btn-sm btn-outline dice-btn" data-sides="6" type="button">d6</button>
+              <button class="btn btn-sm btn-outline dice-btn" data-sides="20" type="button">d20</button>
+              <button class="btn btn-sm btn-outline dice-btn" data-sides="100" type="button">d100</button>
+            </div>
+          </div>
+
+          <div id="session-log" class="session-log" aria-live="polite"></div>
+
+          <form id="chat-form" class="chat-input-row">
+            <input id="chat-input" type="text" placeholder="메시지를 입력하세요..." autocomplete="off" />
+            <button class="btn btn-primary" type="submit">전송</button>
+          </form>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
