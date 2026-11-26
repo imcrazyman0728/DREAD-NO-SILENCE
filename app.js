@@ -45,6 +45,12 @@
   const btnImportLog = document.getElementById("btn-import-log");
   const importLogFile = document.getElementById("import-log-file");
 
+  const sheetPlayerSelect = document.getElementById("sheet-player-select");
+  const sheetReadonlyBadge = document.getElementById("sheet-readonly-badge");
+  const btnToggleSheet = document.getElementById("btn-toggle-sheet");
+  const sheetBody = document.getElementById("sheet-body");
+  const sheetInputs = Array.from(document.querySelectorAll("[data-sheet-field]"));
+
   const sessionLog = document.getElementById("session-log");
   const chatForm = document.getElementById("chat-form");
   const chatInput = document.getElementById("chat-input");
@@ -56,7 +62,7 @@
     roomId: "",
     myName: "",
     gmName: "GM",
-    // Host-only: [{ name: string, connected: boolean, peerId: string | null }]
+    // Host-only: [{ name: string, connected: boolean, peerId: string | null, sheet: object }]
     slots: [],
     // Host-only: Map<peerId, DataConnection>
     connections: new Map(),
@@ -66,7 +72,43 @@
     npcs: [],
     // All: [{ time, kind, sender, isGm, isNpc, npcColor, text }]
     logHistory: [],
+    // Selected character sheet player name
+    selectedSheetPlayer: "",
   };
+
+  function createDefaultSheet() {
+    return {
+      gender: "",
+      job: "",
+      birthAndAge: "",
+      personality: "",
+      str: 10,
+      wis: 10,
+      agi: 10,
+      hp: 20,
+      maxHp: 20,
+      san: 20,
+      maxSan: 20,
+    };
+  }
+
+  function sanitizeSheetPatch(patch) {
+    const clean = {};
+    if (!patch || typeof patch !== "object") return clean;
+    const textFields = ["gender", "job", "birthAndAge", "personality"];
+    const numFields = ["str", "wis", "agi", "hp", "maxHp", "san", "maxSan"];
+
+    textFields.forEach((key) => {
+      if (key in patch) clean[key] = String(patch[key] ?? "").slice(0, 80);
+    });
+    numFields.forEach((key) => {
+      if (key in patch) {
+        const num = Number(patch[key]);
+        clean[key] = Number.isFinite(num) ? Math.trunc(num) : 0;
+      }
+    });
+    return clean;
+  }
 
   // === Utilities ===
   function setBadge(status, text) {
@@ -237,8 +279,90 @@
     if (state.isHost) {
       riggedDiceInput.value = "";
       renderNpcControls();
+      state.selectedSheetPlayer = state.slots[0]?.name || "";
+    } else {
+      state.selectedSheetPlayer = state.myName;
     }
+    sheetBody.classList.remove("hidden");
+    btnToggleSheet.textContent = "접기";
+    renderCharacterSheet();
   }
+
+  // === Character Sheet Rendering & Sync ===
+  function renderCharacterSheet() {
+    if (state.slots.length === 0) return;
+
+    if (!state.slots.some((s) => s.name === state.selectedSheetPlayer)) {
+      state.selectedSheetPlayer = state.isHost
+        ? state.slots[0].name
+        : state.myName;
+    }
+
+    sheetPlayerSelect.innerHTML = "";
+    state.slots.forEach((slot) => {
+      const opt = document.createElement("option");
+      opt.value = slot.name;
+      opt.textContent =
+        !state.isHost && slot.name === state.myName
+          ? `${slot.name} (나)`
+          : slot.name;
+      sheetPlayerSelect.appendChild(opt);
+    });
+    sheetPlayerSelect.value = state.selectedSheetPlayer;
+
+    const targetSlot = state.slots.find(
+      (s) => s.name === state.selectedSheetPlayer
+    );
+    const sheet = targetSlot?.sheet || createDefaultSheet();
+    const canEdit =
+      state.isHost || state.selectedSheetPlayer === state.myName;
+
+    sheetReadonlyBadge.classList.toggle("hidden", canEdit);
+
+    sheetInputs.forEach((inp) => {
+      const field = inp.dataset.sheetField;
+      inp.disabled = !canEdit;
+      if (document.activeElement !== inp) {
+        inp.value = sheet[field] ?? "";
+      }
+    });
+  }
+
+  sheetPlayerSelect.addEventListener("change", () => {
+    state.selectedSheetPlayer = sheetPlayerSelect.value;
+    renderCharacterSheet();
+  });
+
+  btnToggleSheet.addEventListener("click", () => {
+    const collapsed = sheetBody.classList.toggle("hidden");
+    btnToggleSheet.textContent = collapsed ? "펼치기" : "접기";
+  });
+
+  sheetInputs.forEach((inp) => {
+    inp.addEventListener("change", () => {
+      const field = inp.dataset.sheetField;
+      const canEdit =
+        state.isHost || state.selectedSheetPlayer === state.myName;
+      if (!canEdit) return;
+
+      const patch = sanitizeSheetPatch({
+        [field]: inp.type === "number" ? Number(inp.value) : inp.value,
+      });
+
+      if (state.isHost) {
+        const slot = state.slots.find(
+          (s) => s.name === state.selectedSheetPlayer
+        );
+        if (!slot) return;
+        slot.sheet = { ...slot.sheet, ...patch };
+        syncRosterToAll();
+      } else if (state.hostConn && state.hostConn.open) {
+        const mySlot = state.slots.find((s) => s.name === state.myName);
+        if (mySlot) mySlot.sheet = { ...mySlot.sheet, ...patch };
+        state.hostConn.send({ type: "sheet-update", patch });
+      }
+    });
+  });
 
   // === GM Controls: Rigged Dice & NPCs ===
   function rollDiceWithRig(sides) {
@@ -365,16 +489,33 @@
 
       const left = document.createElement("div");
       left.className = "roster-name-wrap";
+      left.style.cursor = "pointer";
+      left.title = "클릭하여 캐릭터 시트 보기";
+      left.addEventListener("click", () => {
+        state.selectedSheetPlayer = slot.name;
+        renderCharacterSheet();
+      });
 
       const dot = document.createElement("span");
       dot.className = `status-dot ${slot.connected ? "online" : "waiting"}`;
 
-      const nameSpan = document.createElement("span");
+      const textCol = document.createElement("div");
+      textCol.style.minWidth = "0";
+
+      const nameSpan = document.createElement("div");
       nameSpan.className = "roster-name";
       nameSpan.textContent = slot.name;
 
+      const sheet = slot.sheet || createDefaultSheet();
+      const subSpan = document.createElement("div");
+      subSpan.className = "roster-sub";
+      subSpan.textContent = `HP ${sheet.hp}/${sheet.maxHp} · SAN ${sheet.san}/${sheet.maxSan}`;
+
+      textCol.appendChild(nameSpan);
+      textCol.appendChild(subSpan);
+
       left.appendChild(dot);
-      left.appendChild(nameSpan);
+      left.appendChild(textCol);
       li.appendChild(left);
 
       const right = document.createElement("div");
@@ -412,9 +553,11 @@
 
   function syncRosterToAll() {
     renderRoster();
-    const publicSlots = state.slots.map(({ name, connected }) => ({
+    renderCharacterSheet();
+    const publicSlots = state.slots.map(({ name, connected, sheet }) => ({
       name,
       connected,
+      sheet,
     }));
     broadcast({
       type: "roster-sync",
@@ -490,7 +633,11 @@
           roomId: state.roomId,
           gmName: state.gmName,
           assignedName: slot.name,
-          slots: state.slots.map(({ name, connected }) => ({ name, connected })),
+          slots: state.slots.map(({ name, connected, sheet }) => ({
+            name,
+            connected,
+            sheet,
+          })),
         });
 
         syncRosterToAll();
@@ -514,6 +661,10 @@
         };
         appendLog({ kind: "chat", sender: packet.sender, isGm: false, text });
         broadcast(packet);
+      } else if (data.type === "sheet-update") {
+        const patch = sanitizeSheetPatch(data.patch);
+        authenticatedSlot.sheet = { ...authenticatedSlot.sheet, ...patch };
+        syncRosterToAll();
       } else if (data.type === "dice") {
         const sides = Number(data.sides) || 20;
         const result = rollDiceWithRig(sides);
@@ -580,6 +731,7 @@
       name,
       connected: false,
       peerId: null,
+      sheet: createDefaultSheet(),
     }));
     state.connections.clear();
 
@@ -667,6 +819,7 @@
           state.gmName = data.gmName;
           state.slots = data.slots;
           renderRoster();
+          renderCharacterSheet();
         } else if (data.type === "system") {
           appendLog({ kind: "system", text: data.text });
         } else if (data.type === "chat") {
@@ -678,7 +831,11 @@
             npcColor: data.npcColor,
             text: data.text,
           });
-        } else if (data.type === "dice") {
+        } else if (data.type === "sheet-update") {
+        const patch = sanitizeSheetPatch(data.patch);
+        authenticatedSlot.sheet = { ...authenticatedSlot.sheet, ...patch };
+        syncRosterToAll();
+      } else if (data.type === "dice") {
           appendLog({
             kind: "dice",
             sender: data.sender,

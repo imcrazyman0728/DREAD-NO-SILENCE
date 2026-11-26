@@ -484,11 +484,180 @@ input:focus {
   font-size: 0.9rem;
 }
 
+.main-column {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* Character Sheet */
+.sheet-card {
+  padding: 18px 20px;
+}
+
+.sheet-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.sheet-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sheet-title-group h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.sheet-player-select {
+  padding: 6px 10px;
+  background: var(--bg);
+  color: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.sheet-player-select:focus {
+  border-color: var(--accent);
+}
+
+.sheet-body {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sheet-grid-info {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1.5fr;
+  gap: 10px;
+}
+
+.sheet-grid-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.sheet-grid-vitals {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .sheet-grid-info,
+  .sheet-grid-vitals {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sheet-field-full {
+  grid-column: 1 / -1;
+}
+
+.sheet-field label,
+.sheet-stat-box label {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sheet-field input,
+.sheet-stat-box input {
+  padding: 7px 10px;
+  font-size: 0.9rem;
+}
+
+.sheet-field input:disabled,
+.sheet-stat-box input:disabled {
+  opacity: 0.75;
+  cursor: default;
+}
+
+.sheet-stat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.sheet-stat-box input {
+  text-align: center;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.vital-group {
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vital-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.vital-hp {
+  color: #e57373;
+}
+
+.vital-san {
+  color: #7eb6ff;
+}
+
+.vital-inputs {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.vital-inputs .sheet-field {
+  flex: 1;
+}
+
+.vital-sep {
+  padding-bottom: 8px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.roster-sub {
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
 /* Stage / Log */
 .stage-card {
   display: flex;
   flex-direction: column;
-  height: 560px;
+  height: 440px;
 }
 
 .stage-header {
