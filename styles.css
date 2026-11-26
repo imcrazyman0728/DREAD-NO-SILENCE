@@ -495,6 +495,7 @@ input:focus {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 14px;
 }
@@ -504,9 +505,92 @@ input:focus {
   font-size: 1.15rem;
 }
 
+.stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.log-file-actions,
 .quick-dice {
   display: flex;
   gap: 6px;
+}
+
+/* GM Controls */
+.gm-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gm-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.npc-add-row {
+  display: flex;
+  gap: 6px;
+}
+
+.npc-add-row input {
+  flex: 1;
+  padding: 7px 10px;
+  font-size: 0.88rem;
+}
+
+.npc-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.npc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--bg);
+  border: 1px solid rgba(111, 214, 196, 0.35);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: #6fd6c4;
+}
+
+.npc-remove-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.npc-remove-btn:hover {
+  color: var(--danger);
+}
+
+.speaker-select {
+  width: auto;
+  max-width: 150px;
+  padding: 10px 10px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.speaker-select:focus {
+  border-color: var(--accent);
 }
 
 .session-log {
@@ -550,6 +634,10 @@ input:focus {
 
 .log-sender.is-gm {
   color: var(--accent);
+}
+
+.log-sender.is-npc {
+  color: #6fd6c4;
 }
 
 .chat-input-row {

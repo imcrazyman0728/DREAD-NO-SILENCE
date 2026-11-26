@@ -33,6 +33,17 @@
   const displayMyRole = document.getElementById("display-my-role");
   const btnLeaveRoom = document.getElementById("btn-leave-room");
 
+  const gmControls = document.getElementById("gm-controls");
+  const riggedDiceInput = document.getElementById("rigged-dice-input");
+  const npcNameInput = document.getElementById("npc-name-input");
+  const btnAddNpc = document.getElementById("btn-add-npc");
+  const npcListEl = document.getElementById("npc-list");
+  const speakerSelect = document.getElementById("speaker-select");
+
+  const btnExportLog = document.getElementById("btn-export-log");
+  const btnImportLog = document.getElementById("btn-import-log");
+  const importLogFile = document.getElementById("import-log-file");
+
   const sessionLog = document.getElementById("session-log");
   const chatForm = document.getElementById("chat-form");
   const chatInput = document.getElementById("chat-input");
@@ -50,6 +61,10 @@
     connections: new Map(),
     // Client-only: DataConnection to Host
     hostConn: null,
+    // Host-only: string[]
+    npcs: [],
+    // All: [{ time, kind, sender, isGm, isNpc, text }]
+    logHistory: [],
   };
 
   // === Utilities ===
@@ -82,14 +97,25 @@
     return now.toTimeString().slice(0, 5);
   }
 
-  function appendLog({ kind = "chat", sender = "", isGm = false, text = "" }) {
+  function appendLog({
+    kind = "chat",
+    sender = "",
+    isGm = false,
+    isNpc = false,
+    text = "",
+    time = formatTime(),
+  }) {
+    state.logHistory.push({ time, kind, sender, isGm, isNpc, text });
+
     const row = document.createElement("div");
     row.className = "log-entry";
 
     const timeSpan = document.createElement("span");
     timeSpan.className = "log-time";
-    timeSpan.textContent = `[${formatTime()}]`;
+    timeSpan.textContent = `[${time}]`;
     row.appendChild(timeSpan);
+
+    const senderClass = `log-sender${isGm ? " is-gm" : ""}${isNpc ? " is-npc" : ""}`;
 
     if (kind === "system") {
       const msgSpan = document.createElement("span");
@@ -98,8 +124,8 @@
       row.appendChild(msgSpan);
     } else if (kind === "dice") {
       const senderSpan = document.createElement("span");
-      senderSpan.className = `log-sender${isGm ? " is-gm" : ""}`;
-      senderSpan.textContent = sender;
+      senderSpan.className = senderClass;
+      senderSpan.textContent = isNpc ? `[NPC] ${sender}` : sender;
       const msgSpan = document.createElement("span");
       msgSpan.className = "log-dice";
       msgSpan.textContent = text;
@@ -107,8 +133,8 @@
       row.appendChild(msgSpan);
     } else {
       const senderSpan = document.createElement("span");
-      senderSpan.className = `log-sender${isGm ? " is-gm" : ""}`;
-      senderSpan.textContent = `${sender}:`;
+      senderSpan.className = senderClass;
+      senderSpan.textContent = `${isNpc ? `[NPC] ${sender}` : sender}:`;
       const msgSpan = document.createElement("span");
       msgSpan.textContent = text;
       row.appendChild(senderSpan);
@@ -182,7 +208,101 @@
       ? `${state.gmName} (호스트 / GM)`
       : `${state.myName} (플레이어)`;
     sessionLog.innerHTML = "";
+    state.logHistory = [];
+
+    gmControls.classList.toggle("hidden", !state.isHost);
+    speakerSelect.classList.toggle("hidden", !state.isHost);
+    if (state.isHost) {
+      riggedDiceInput.value = "";
+      renderNpcControls();
+    }
   }
+
+  // === GM Controls: Rigged Dice & NPCs ===
+  function rollDiceWithRig(sides) {
+    const raw = riggedDiceInput.value.trim();
+    if (raw !== "" && !Number.isNaN(Number(raw))) {
+      const forced = parseInt(raw, 10);
+      riggedDiceInput.value = "";
+      return forced;
+    }
+    return Math.floor(Math.random() * sides) + 1;
+  }
+
+  function getActiveGmSpeaker() {
+    const val = speakerSelect.value;
+    if (val && val.startsWith("npc:")) {
+      return { sender: val.slice(4), isGm: false, isNpc: true };
+    }
+    return { sender: state.gmName, isGm: true, isNpc: false };
+  }
+
+  function renderNpcControls() {
+    const prevSelection = speakerSelect.value;
+
+    npcListEl.innerHTML = "";
+    state.npcs.forEach((npcName) => {
+      const li = document.createElement("li");
+      li.className = "npc-chip";
+
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = npcName;
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "npc-remove-btn";
+      removeBtn.setAttribute("aria-label", `${npcName} 삭제`);
+      removeBtn.textContent = "×";
+      removeBtn.addEventListener("click", () => {
+        state.npcs = state.npcs.filter((n) => n !== npcName);
+        renderNpcControls();
+      });
+
+      li.appendChild(nameSpan);
+      li.appendChild(removeBtn);
+      npcListEl.appendChild(li);
+    });
+
+    speakerSelect.innerHTML = "";
+    const gmOpt = document.createElement("option");
+    gmOpt.value = "__GM__";
+    gmOpt.textContent = `GM (${state.gmName})`;
+    speakerSelect.appendChild(gmOpt);
+
+    state.npcs.forEach((npcName) => {
+      const opt = document.createElement("option");
+      opt.value = `npc:${npcName}`;
+      opt.textContent = `NPC: ${npcName}`;
+      speakerSelect.appendChild(opt);
+    });
+
+    if (
+      prevSelection &&
+      Array.from(speakerSelect.options).some((o) => o.value === prevSelection)
+    ) {
+      speakerSelect.value = prevSelection;
+    }
+  }
+
+  function addNpc() {
+    if (!state.isHost) return;
+    const name = npcNameInput.value.trim();
+    if (!name) return;
+    if (!state.npcs.includes(name)) {
+      state.npcs.push(name);
+      renderNpcControls();
+    }
+    speakerSelect.value = `npc:${name}`;
+    npcNameInput.value = "";
+  }
+
+  btnAddNpc.addEventListener("click", addNpc);
+  npcNameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addNpc();
+    }
+  });
 
   function renderRoster() {
     rosterList.innerHTML = "";
@@ -360,12 +480,13 @@
         broadcast(packet);
       } else if (data.type === "dice") {
         const sides = Number(data.sides) || 20;
-        const result = Math.floor(Math.random() * sides) + 1;
+        const result = rollDiceWithRig(sides);
         const text = `d${sides} 주사위 굴림 → ${result}`;
         const packet = {
           type: "dice",
           sender: authenticatedSlot.name,
           isGm: false,
+          isNpc: false,
           text,
         };
         appendLog({ kind: "dice", sender: packet.sender, isGm: false, text });
@@ -517,6 +638,7 @@
             kind: "chat",
             sender: data.sender,
             isGm: data.isGm,
+            isNpc: data.isNpc,
             text: data.text,
           });
         } else if (data.type === "dice") {
@@ -524,8 +646,15 @@
             kind: "dice",
             sender: data.sender,
             isGm: data.isGm,
+            isNpc: data.isNpc,
             text: data.text,
           });
+        } else if (data.type === "log-import") {
+          if (Array.isArray(data.entries)) {
+            appendLog({ kind: "system", text: "--- 불러온 세션 로그 ---" });
+            data.entries.forEach((entry) => appendLog(entry));
+            appendLog({ kind: "system", text: "--- 불러온 로그 끝 ---" });
+          }
         } else if (data.type === "kicked") {
           alert(data.reason || "세션에서 퇴장되었습니다.");
           leaveRoom();
@@ -561,7 +690,7 @@
     });
   });
 
-  // === Room Actions (Chat, Dice, Copy, Leave) ===
+  // === Room Actions (Chat, Dice, Log Export/Import, Copy, Leave) ===
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = chatInput.value.trim();
@@ -569,8 +698,9 @@
     chatInput.value = "";
 
     if (state.isHost) {
-      const packet = { type: "chat", sender: state.gmName, isGm: true, text };
-      appendLog({ kind: "chat", sender: state.gmName, isGm: true, text });
+      const { sender, isGm, isNpc } = getActiveGmSpeaker();
+      const packet = { type: "chat", sender, isGm, isNpc, text };
+      appendLog({ kind: "chat", sender, isGm, isNpc, text });
       broadcast(packet);
     } else if (state.hostConn && state.hostConn.open) {
       state.hostConn.send({ type: "chat", text });
@@ -581,14 +711,115 @@
     btn.addEventListener("click", () => {
       const sides = Number(btn.dataset.sides) || 20;
       if (state.isHost) {
-        const result = Math.floor(Math.random() * sides) + 1;
+        const { sender, isGm, isNpc } = getActiveGmSpeaker();
+        const result = rollDiceWithRig(sides);
         const text = `d${sides} 주사위 굴림 → ${result}`;
-        appendLog({ kind: "dice", sender: state.gmName, isGm: true, text });
-        broadcast({ type: "dice", sender: state.gmName, isGm: true, text });
+        const packet = { type: "dice", sender, isGm, isNpc, text };
+        appendLog({ kind: "dice", sender, isGm, isNpc, text });
+        broadcast(packet);
       } else if (state.hostConn && state.hostConn.open) {
         state.hostConn.send({ type: "dice", sides });
       }
     });
+  });
+
+  function formatLogLine(entry) {
+    if (entry.kind === "system") {
+      return `[${entry.time}] [SYSTEM] ${entry.text}`;
+    }
+    const roleTag = entry.isGm ? "[GM] " : entry.isNpc ? "[NPC] " : "";
+    if (entry.kind === "dice") {
+      return `[${entry.time}] [DICE] ${roleTag}${entry.sender}: ${entry.text}`;
+    }
+    return `[${entry.time}] ${roleTag}${entry.sender}: ${entry.text}`;
+  }
+
+  function parseLogLine(line) {
+    const trimmed = line.trim();
+    if (!trimmed) return null;
+
+    const match = trimmed.match(/^\[(\d{2}:\d{2})\]\s+(.*)$/);
+    const time = match ? match[1] : formatTime();
+    const body = match ? match[2] : trimmed;
+
+    if (body.startsWith("[SYSTEM] ")) {
+      return { time, kind: "system", text: body.slice(9) };
+    }
+
+    if (body.startsWith("[DICE] ")) {
+      const rest = body.slice(7);
+      const isGm = rest.startsWith("[GM] ");
+      const isNpc = rest.startsWith("[NPC] ");
+      const clean = isGm ? rest.slice(5) : isNpc ? rest.slice(6) : rest;
+      const sep = clean.indexOf(": ");
+      if (sep !== -1) {
+        return {
+          time,
+          kind: "dice",
+          sender: clean.slice(0, sep),
+          isGm,
+          isNpc,
+          text: clean.slice(sep + 2),
+        };
+      }
+      return { time, kind: "system", text: rest };
+    }
+
+    const isGm = body.startsWith("[GM] ");
+    const isNpc = body.startsWith("[NPC] ");
+    const clean = isGm ? body.slice(5) : isNpc ? body.slice(6) : body;
+    const sep = clean.indexOf(": ");
+    if (sep !== -1) {
+      return {
+        time,
+        kind: "chat",
+        sender: clean.slice(0, sep),
+        isGm,
+        isNpc,
+        text: clean.slice(sep + 2),
+      };
+    }
+
+    return { time, kind: "system", text: body };
+  }
+
+  btnExportLog.addEventListener("click", () => {
+    const content = state.logHistory.map(formatLogLine).join("\n");
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    a.href = url;
+    a.download = `trpg-log-${state.roomId || "session"}-${stamp}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  btnImportLog.addEventListener("click", () => {
+    importLogFile.value = "";
+    importLogFile.click();
+  });
+
+  importLogFile.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const rawText = await file.text();
+    const entries = rawText
+      .split(/\r?\n/)
+      .map(parseLogLine)
+      .filter(Boolean);
+
+    if (entries.length === 0) return;
+
+    appendLog({ kind: "system", text: "--- 불러온 세션 로그 ---" });
+    entries.forEach((entry) => appendLog(entry));
+    appendLog({ kind: "system", text: "--- 불러온 로그 끝 ---" });
+
+    if (state.isHost) {
+      broadcast({ type: "log-import", entries });
+    }
   });
 
   function showCopyFeedback(msg) {
@@ -632,6 +863,8 @@
     state.isHost = false;
     state.roomId = "";
     state.slots = [];
+    state.npcs = [];
+    state.logHistory = [];
     viewRoom.classList.remove("active");
     viewHome.classList.add("active");
     setBadge("idle", "오프라인");

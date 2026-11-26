@@ -129,6 +129,28 @@
             <strong id="display-my-role">---</strong>
           </div>
 
+          <!-- GM 전용 컨트롤 (호스트에게만 표시) -->
+          <div id="gm-controls" class="gm-controls hidden">
+            <div class="divider"></div>
+
+            <div class="gm-section">
+              <div class="label-row">
+                <label for="rigged-dice-input">다음 주사윗값 고정</label>
+                <span class="hint">GM 비밀</span>
+              </div>
+              <input id="rigged-dice-input" type="number" placeholder="비워두면 랜덤" />
+            </div>
+
+            <div class="gm-section">
+              <label for="npc-name-input">NPC 관리</label>
+              <div class="npc-add-row">
+                <input id="npc-name-input" type="text" placeholder="NPC 이름" maxlength="24" />
+                <button id="btn-add-npc" class="btn btn-sm btn-outline" type="button">추가</button>
+              </div>
+              <ul id="npc-list" class="npc-list"></ul>
+            </div>
+          </div>
+
           <button id="btn-leave-room" class="btn btn-danger full-width" type="button">
             세션 나가기
           </button>
@@ -141,16 +163,24 @@
               <h2>세션 로그</h2>
               <p class="muted">연결 상태 확인 및 실시간 메시지·주사위 테스트</p>
             </div>
-            <div class="quick-dice">
-              <button class="btn btn-sm btn-outline dice-btn" data-sides="6" type="button">d6</button>
-              <button class="btn btn-sm btn-outline dice-btn" data-sides="20" type="button">d20</button>
-              <button class="btn btn-sm btn-outline dice-btn" data-sides="100" type="button">d100</button>
+            <div class="stage-actions">
+              <div class="log-file-actions">
+                <button id="btn-export-log" class="btn btn-sm btn-ghost" type="button">로그 추출</button>
+                <button id="btn-import-log" class="btn btn-sm btn-ghost" type="button">로그 불러오기</button>
+                <input id="import-log-file" type="file" accept=".txt,text/plain" class="hidden" />
+              </div>
+              <div class="quick-dice">
+                <button class="btn btn-sm btn-outline dice-btn" data-sides="6" type="button">d6</button>
+                <button class="btn btn-sm btn-outline dice-btn" data-sides="20" type="button">d20</button>
+                <button class="btn btn-sm btn-outline dice-btn" data-sides="100" type="button">d100</button>
+              </div>
             </div>
           </div>
 
           <div id="session-log" class="session-log" aria-live="polite"></div>
 
           <form id="chat-form" class="chat-input-row">
+            <select id="speaker-select" class="speaker-select hidden" aria-label="화자 선택"></select>
             <input id="chat-input" type="text" placeholder="메시지를 입력하세요..." autocomplete="off" />
             <button class="btn btn-primary" type="submit">전송</button>
           </form>
