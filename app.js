@@ -61,8 +61,12 @@
   const btnClearMap = document.getElementById("btn-clear-map");
   const mapScaleInput = document.getElementById("map-scale-input");
   const mapScaleValue = document.getElementById("map-scale-value");
+  const btnToggleIso = document.getElementById("btn-toggle-iso");
+  const btnResetMapView = document.getElementById("btn-reset-map-view");
   const btnToggleMap = document.getElementById("btn-toggle-map");
   const mapBody = document.getElementById("map-body");
+  const mapViewport = document.getElementById("map-viewport");
+  const mapIsoWrap = document.getElementById("map-iso-wrap");
   const mapGmControls = document.getElementById("map-gm-controls");
   const markerNameInput = document.getElementById("marker-name-input");
   const markerRoleSelect = document.getElementById("marker-role-select");
@@ -115,7 +119,13 @@
     mapState: {
       imageData: "",
       scale: 100,
+      isometric: false,
       markers: [],
+    },
+    mapView: {
+      panX: 0,
+      panY: 0,
+      rotation: 0,
     },
     pendingMarkerImage: "",
     selectedMarkerId: null,
@@ -342,6 +352,7 @@
     btnToggleMap.textContent = "접기";
     state.selectedMarkerId = null;
     state.pendingMarkerImage = "";
+    state.mapView = { panX: 0, panY: 0, rotation: 0 };
     markerImgStatus.textContent = "기본 아이콘";
     renderMap();
   }
@@ -534,12 +545,56 @@
     }
   });
 
+  const ISO_Y_SCALE = 0.577;
+
+  function applyMapViewTransform() {
+    const { panX, panY, rotation } = state.mapView;
+    const isIso = Boolean(state.mapState.isometric);
+    const sy = isIso ? ISO_Y_SCALE : 1;
+    const totalRot = rotation + (isIso ? 45 : 0);
+
+    mapIsoWrap.style.transform = `translate(${panX}px, ${panY}px) scaleY(${sy})`;
+    mapStage.style.transform = `rotate(${totalRot}deg)`;
+
+    btnToggleIso.textContent = `아이소매트릭: ${isIso ? "ON" : "OFF"}`;
+    btnToggleIso.setAttribute("aria-pressed", String(isIso));
+    btnToggleIso.classList.toggle("btn-primary", isIso);
+    btnToggleIso.classList.toggle("btn-ghost", !isIso);
+  }
+
+  function clientToStagePercent(clientX, clientY) {
+    const rect = mapStage.getBoundingClientRect();
+    const w = mapStage.offsetWidth;
+    const h = mapStage.offsetHeight;
+    if (!w || !h) return null;
+
+    const isIso = Boolean(state.mapState.isometric);
+    const sy = isIso ? ISO_Y_SCALE : 1;
+    const totalRot = state.mapView.rotation + (isIso ? 45 : 0);
+
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = (clientY - cy) / sy;
+    const rad = (-totalRot * Math.PI) / 180;
+    const localX = dx * Math.cos(rad) - dy * Math.sin(rad);
+    const localY = dx * Math.sin(rad) + dy * Math.cos(rad);
+
+    const x = ((localX + w / 2) / w) * 100;
+    const y = ((localY + h / 2) / h) * 100;
+    return {
+      x: Math.max(0, Math.min(100, Number(x.toFixed(2)))),
+      y: Math.max(0, Math.min(100, Number(y.toFixed(2)))),
+    };
+  }
+
   function renderMap() {
     const { imageData, scale, markers } = state.mapState;
     const clampedScale = Math.max(50, Math.min(180, Number(scale) || 100));
     mapStage.style.width = `${clampedScale}%`;
     mapScaleInput.value = clampedScale;
     mapScaleValue.textContent = `${clampedScale}%`;
+    applyMapViewTransform();
 
     if (imageData) {
       mapImage.src = imageData;
@@ -629,12 +684,13 @@
           el.classList.add("is-selected");
 
           const onMove = (moveEvent) => {
-            const rect = mapStage.getBoundingClientRect();
-            if (!rect.width || !rect.height) return;
-            const x = ((moveEvent.clientX - rect.left) / rect.width) * 100;
-            const y = ((moveEvent.clientY - rect.top) / rect.height) * 100;
-            marker.x = Math.max(0, Math.min(100, Number(x.toFixed(2))));
-            marker.y = Math.max(0, Math.min(100, Number(y.toFixed(2))));
+            const pos = clientToStagePercent(
+              moveEvent.clientX,
+              moveEvent.clientY
+            );
+            if (!pos) return;
+            marker.x = pos.x;
+            marker.y = pos.y;
             el.style.left = `${marker.x}%`;
             el.style.top = `${marker.y}%`;
             scheduleMapSync();
@@ -660,6 +716,79 @@
 
     renderSelectedMarkerBar();
   }
+
+  btnToggleIso.addEventListener("click", () => {
+    state.mapState.isometric = !state.mapState.isometric;
+    applyMapViewTransform();
+    if (state.isHost) {
+      syncMapToAll();
+    }
+  });
+
+  btnResetMapView.addEventListener("click", () => {
+    state.mapView = { panX: 0, panY: 0, rotation: 0 };
+    applyMapViewTransform();
+  });
+
+  mapViewport.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+  });
+
+  mapViewport.addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".map-marker")) return;
+    closeMarkerContextMenu();
+
+    if (e.button === 0) {
+      e.preventDefault();
+      mapViewport.classList.add("is-panning");
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origPanX = state.mapView.panX;
+      const origPanY = state.mapView.panY;
+
+      const onMove = (moveEvent) => {
+        state.mapView.panX = origPanX + (moveEvent.clientX - startX);
+        state.mapView.panY = origPanY + (moveEvent.clientY - startY);
+        applyMapViewTransform();
+      };
+
+      const onUp = () => {
+        mapViewport.classList.remove("is-panning");
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    } else if (e.button === 2) {
+      e.preventDefault();
+      mapViewport.classList.add("is-rotating");
+      const vpRect = mapViewport.getBoundingClientRect();
+      const cx = vpRect.left + vpRect.width / 2;
+      const cy = vpRect.top + vpRect.height / 2;
+      const startAngle = Math.atan2(e.clientY - cy, e.clientX - cx);
+      const origRotation = state.mapView.rotation;
+
+      const onMove = (moveEvent) => {
+        const curAngle = Math.atan2(
+          moveEvent.clientY - cy,
+          moveEvent.clientX - cx
+        );
+        const deltaDeg = ((curAngle - startAngle) * 180) / Math.PI;
+        state.mapView.rotation = origRotation + deltaDeg;
+        applyMapViewTransform();
+      };
+
+      const onUp = () => {
+        mapViewport.classList.remove("is-rotating");
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    }
+  });
 
   btnToggleMap.addEventListener("click", () => {
     const collapsed = mapBody.classList.toggle("hidden");
@@ -1294,7 +1423,7 @@
       sheet: createDefaultSheet(),
     }));
     state.connections.clear();
-    state.mapState = { imageData: "", scale: 100, markers: [] };
+    state.mapState = { imageData: "", scale: 100, isometric: false, markers: [] };
 
     btnStartHost.disabled = true;
     setBadge("connecting", "호스팅 시작 중...");
@@ -1648,7 +1777,8 @@
     state.slots = [];
     state.npcs = [];
     state.logHistory = [];
-    state.mapState = { imageData: "", scale: 100, markers: [] };
+    state.mapState = { imageData: "", scale: 100, isometric: false, markers: [] };
+    state.mapView = { panX: 0, panY: 0, rotation: 0 };
     state.selectedMarkerId = null;
     state.pendingMarkerImage = "";
     closeMarkerContextMenu();

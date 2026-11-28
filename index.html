@@ -176,6 +176,8 @@
                     <span id="map-scale-value">100%</span>
                   </label>
                 </div>
+                <button id="btn-toggle-iso" class="btn btn-sm btn-ghost" type="button" aria-pressed="false">아이소매트릭: OFF</button>
+                <button id="btn-reset-map-view" class="btn btn-sm btn-ghost" type="button" title="좌클릭 드래그: 이동 / 우클릭 드래그: 회전">뷰 초기화</button>
                 <button id="btn-toggle-map" class="btn btn-sm btn-ghost" type="button">접기</button>
               </div>
             </div>
@@ -209,12 +211,14 @@
               </div>
 
               <div id="map-viewport" class="map-viewport">
-                <div id="map-stage" class="map-stage">
-                  <img id="map-image" class="map-image hidden" alt="TRPG 전술 맵" draggable="false" />
-                  <div id="map-placeholder" class="map-placeholder">
-                    <span>맵 이미지가 없습니다. (배경 없이도 마커 배치 가능)</span>
+                <div id="map-iso-wrap" class="map-iso-wrap">
+                  <div id="map-stage" class="map-stage">
+                    <img id="map-image" class="map-image hidden" alt="TRPG 전술 맵" draggable="false" />
+                    <div id="map-placeholder" class="map-placeholder">
+                      <span>맵 이미지가 없습니다. (배경 없이도 마커 배치 가능)</span>
+                    </div>
+                    <div id="map-markers-layer" class="map-markers-layer"></div>
                   </div>
-                  <div id="map-markers-layer" class="map-markers-layer"></div>
                 </div>
               </div>
             </div>
