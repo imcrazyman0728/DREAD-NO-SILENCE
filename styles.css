@@ -503,6 +503,20 @@ input:focus {
   gap: 8px;
 }
 
+.map-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.map-zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .map-gm-top-actions {
   display: flex;
   align-items: center;

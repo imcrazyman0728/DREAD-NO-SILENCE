@@ -61,6 +61,9 @@
   const btnClearMap = document.getElementById("btn-clear-map");
   const mapScaleInput = document.getElementById("map-scale-input");
   const mapScaleValue = document.getElementById("map-scale-value");
+  const btnZoomOut = document.getElementById("btn-zoom-out");
+  const btnZoomIn = document.getElementById("btn-zoom-in");
+  const mapZoomLabel = document.getElementById("map-zoom-label");
   const btnToggleIso = document.getElementById("btn-toggle-iso");
   const btnResetMapView = document.getElementById("btn-reset-map-view");
   const btnToggleMap = document.getElementById("btn-toggle-map");
@@ -126,6 +129,7 @@
       panX: 0,
       panY: 0,
       rotation: 0,
+      zoom: 1,
     },
     pendingMarkerImage: "",
     selectedMarkerId: null,
@@ -352,7 +356,7 @@
     btnToggleMap.textContent = "접기";
     state.selectedMarkerId = null;
     state.pendingMarkerImage = "";
-    state.mapView = { panX: 0, panY: 0, rotation: 0 };
+    state.mapView = { panX: 0, panY: 0, rotation: 0, zoom: 1 };
     markerImgStatus.textContent = "기본 아이콘";
     renderMap();
   }
@@ -548,18 +552,37 @@
   const ISO_Y_SCALE = 0.577;
 
   function applyMapViewTransform() {
-    const { panX, panY, rotation } = state.mapView;
+    const { panX, panY, rotation, zoom } = state.mapView;
     const isIso = Boolean(state.mapState.isometric);
     const sy = isIso ? ISO_Y_SCALE : 1;
     const totalRot = rotation + (isIso ? 45 : 0);
 
-    mapIsoWrap.style.transform = `translate(${panX}px, ${panY}px) scaleY(${sy})`;
+    mapIsoWrap.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom}) scaleY(${sy})`;
     mapStage.style.transform = `rotate(${totalRot}deg)`;
+    mapZoomLabel.textContent = `${Math.round(zoom * 100)}%`;
 
     btnToggleIso.textContent = `아이소매트릭: ${isIso ? "ON" : "OFF"}`;
     btnToggleIso.setAttribute("aria-pressed", String(isIso));
     btnToggleIso.classList.toggle("btn-primary", isIso);
     btnToggleIso.classList.toggle("btn-ghost", !isIso);
+  }
+
+  function setMapZoom(nextZoom, pivotClientX = null, pivotClientY = null) {
+    const clamped = Math.max(0.3, Math.min(3, Number(nextZoom.toFixed(2))));
+    const oldZoom = state.mapView.zoom;
+    if (clamped === oldZoom) return;
+
+    if (pivotClientX !== null && pivotClientY !== null) {
+      const vpRect = mapViewport.getBoundingClientRect();
+      const mx = pivotClientX - (vpRect.left + vpRect.width / 2);
+      const my = pivotClientY - (vpRect.top + vpRect.height / 2);
+      const ratio = clamped / oldZoom;
+      state.mapView.panX = mx - (mx - state.mapView.panX) * ratio;
+      state.mapView.panY = my - (my - state.mapView.panY) * ratio;
+    }
+
+    state.mapView.zoom = clamped;
+    applyMapViewTransform();
   }
 
   function clientToStagePercent(clientX, clientY) {
@@ -569,13 +592,14 @@
     if (!w || !h) return null;
 
     const isIso = Boolean(state.mapState.isometric);
+    const zoom = state.mapView.zoom || 1;
     const sy = isIso ? ISO_Y_SCALE : 1;
     const totalRot = state.mapView.rotation + (isIso ? 45 : 0);
 
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    const dx = clientX - cx;
-    const dy = (clientY - cy) / sy;
+    const dx = (clientX - cx) / zoom;
+    const dy = (clientY - cy) / (zoom * sy);
     const rad = (-totalRot * Math.PI) / 180;
     const localX = dx * Math.cos(rad) - dy * Math.sin(rad);
     const localY = dx * Math.sin(rad) + dy * Math.cos(rad);
@@ -725,10 +749,28 @@
     }
   });
 
+  btnZoomOut.addEventListener("click", () => {
+    setMapZoom(state.mapView.zoom - 0.15);
+  });
+
+  btnZoomIn.addEventListener("click", () => {
+    setMapZoom(state.mapView.zoom + 0.15);
+  });
+
   btnResetMapView.addEventListener("click", () => {
-    state.mapView = { panX: 0, panY: 0, rotation: 0 };
+    state.mapView = { panX: 0, panY: 0, rotation: 0, zoom: 1 };
     applyMapViewTransform();
   });
+
+  mapViewport.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      const step = e.deltaY < 0 ? 0.12 : -0.12;
+      setMapZoom(state.mapView.zoom + step, e.clientX, e.clientY);
+    },
+    { passive: false }
+  );
 
   mapViewport.addEventListener("contextmenu", (e) => {
     e.preventDefault();
@@ -1778,7 +1820,7 @@
     state.npcs = [];
     state.logHistory = [];
     state.mapState = { imageData: "", scale: 100, isometric: false, markers: [] };
-    state.mapView = { panX: 0, panY: 0, rotation: 0 };
+    state.mapView = { panX: 0, panY: 0, rotation: 0, zoom: 1 };
     state.selectedMarkerId = null;
     state.pendingMarkerImage = "";
     closeMarkerContextMenu();
