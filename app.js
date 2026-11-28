@@ -49,7 +49,44 @@
   const sheetReadonlyBadge = document.getElementById("sheet-readonly-badge");
   const btnToggleSheet = document.getElementById("btn-toggle-sheet");
   const sheetBody = document.getElementById("sheet-body");
+  const sheetSectionInfo = document.getElementById("sheet-section-info");
+  const sheetSectionStats = document.getElementById("sheet-section-stats");
+  const sheetSectionSan = document.getElementById("sheet-section-san");
   const sheetInputs = Array.from(document.querySelectorAll("[data-sheet-field]"));
+
+  const mapReadonlyBadge = document.getElementById("map-readonly-badge");
+  const mapGmTopActions = document.getElementById("map-gm-top-actions");
+  const btnUploadMap = document.getElementById("btn-upload-map");
+  const mapImageFile = document.getElementById("map-image-file");
+  const btnClearMap = document.getElementById("btn-clear-map");
+  const mapScaleInput = document.getElementById("map-scale-input");
+  const mapScaleValue = document.getElementById("map-scale-value");
+  const btnToggleMap = document.getElementById("btn-toggle-map");
+  const mapBody = document.getElementById("map-body");
+  const mapGmControls = document.getElementById("map-gm-controls");
+  const markerNameInput = document.getElementById("marker-name-input");
+  const markerRoleSelect = document.getElementById("marker-role-select");
+  const btnPickMarkerImg = document.getElementById("btn-pick-marker-img");
+  const markerImageFile = document.getElementById("marker-image-file");
+  const markerImgStatus = document.getElementById("marker-img-status");
+  const btnAddMarker = document.getElementById("btn-add-marker");
+  const selectedMarkerBar = document.getElementById("selected-marker-bar");
+  const selectedMarkerName = document.getElementById("selected-marker-name");
+  const selectedMarkerSize = document.getElementById("selected-marker-size");
+  const selectedMarkerSizeVal = document.getElementById("selected-marker-size-val");
+  const btnDeleteMarker = document.getElementById("btn-delete-marker");
+  const mapStage = document.getElementById("map-stage");
+  const mapImage = document.getElementById("map-image");
+  const mapPlaceholder = document.getElementById("map-placeholder");
+  const mapMarkersLayer = document.getElementById("map-markers-layer");
+
+  const markerContextMenu = document.getElementById("marker-context-menu");
+  const ctxTypePlayer = document.getElementById("ctx-type-player");
+  const ctxPlayerSelect = document.getElementById("ctx-player-select");
+  const ctxTypeNpc = document.getElementById("ctx-type-npc");
+  const ctxNpcSelect = document.getElementById("ctx-npc-select");
+  const ctxTypeEnemyHumanoid = document.getElementById("ctx-type-enemy-humanoid");
+  const ctxTypeEnemyParasite = document.getElementById("ctx-type-enemy-parasite");
 
   const sessionLog = document.getElementById("session-log");
   const chatForm = document.getElementById("chat-form");
@@ -68,12 +105,21 @@
     connections: new Map(),
     // Client-only: DataConnection to Host
     hostConn: null,
-    // Host-only: Array<{ name: string, color: string }>
+    // Host-only: Array<{ name: string, color: string, sheet: object }>
     npcs: [],
     // All: [{ time, kind, sender, isGm, isNpc, npcColor, text }]
     logHistory: [],
-    // Selected character sheet player name
-    selectedSheetPlayer: "",
+    // Selected character sheet key ("player:<name>" or "npc:<name>")
+    selectedSheetKey: "",
+    // Tactical Map state
+    mapState: {
+      imageData: "",
+      scale: 100,
+      markers: [],
+    },
+    pendingMarkerImage: "",
+    selectedMarkerId: null,
+    contextMarkerId: null,
   };
 
   function createDefaultSheet() {
@@ -279,43 +325,556 @@
     if (state.isHost) {
       riggedDiceInput.value = "";
       renderNpcControls();
-      state.selectedSheetPlayer = state.slots[0]?.name || "";
+      state.selectedSheetKey = state.slots[0]
+        ? `player:${state.slots[0].name}`
+        : "";
     } else {
-      state.selectedSheetPlayer = state.myName;
+      state.selectedSheetKey = `player:${state.myName}`;
     }
     sheetBody.classList.remove("hidden");
     btnToggleSheet.textContent = "접기";
     renderCharacterSheet();
+
+    mapReadonlyBadge.classList.toggle("hidden", state.isHost);
+    mapGmTopActions.classList.toggle("hidden", !state.isHost);
+    mapGmControls.classList.toggle("hidden", !state.isHost);
+    mapBody.classList.remove("hidden");
+    btnToggleMap.textContent = "접기";
+    state.selectedMarkerId = null;
+    state.pendingMarkerImage = "";
+    markerImgStatus.textContent = "기본 아이콘";
+    renderMap();
   }
 
-  // === Character Sheet Rendering & Sync ===
-  function renderCharacterSheet() {
-    if (state.slots.length === 0) return;
+  // === Tactical Map & Markers (GM Only Edit) ===
+  function compressImageFile(file, maxDim, mimeType, quality) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL(mimeType, quality));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
 
-    if (!state.slots.some((s) => s.name === state.selectedSheetPlayer)) {
-      state.selectedSheetPlayer = state.isHost
-        ? state.slots[0].name
-        : state.myName;
+  function syncMapToAll() {
+    if (!state.isHost) return;
+    broadcast({ type: "map-sync", mapState: state.mapState });
+  }
+
+  let mapDragSyncTimer = null;
+  function scheduleMapSync() {
+    if (mapDragSyncTimer) return;
+    mapDragSyncTimer = setTimeout(() => {
+      mapDragSyncTimer = null;
+      syncMapToAll();
+    }, 60);
+  }
+
+  function renderSelectedMarkerBar() {
+    if (!state.isHost || !state.selectedMarkerId) {
+      selectedMarkerBar.classList.add("hidden");
+      return;
+    }
+    const marker = state.mapState.markers.find(
+      (m) => m.id === state.selectedMarkerId
+    );
+    if (!marker) {
+      state.selectedMarkerId = null;
+      selectedMarkerBar.classList.add("hidden");
+      return;
+    }
+    selectedMarkerBar.classList.remove("hidden");
+    const roleLabel =
+      marker.role === "enemy"
+        ? `적 (${marker.enemyType === "parasite" ? "기생체형" : "인간형"})`
+        : marker.role === "npc"
+        ? `NPC${marker.linkedTarget ? `: ${marker.linkedTarget}` : ""}`
+        : `플레이어${marker.linkedTarget ? `: ${marker.linkedTarget}` : ""}`;
+    selectedMarkerName.textContent = `선택됨: ${marker.name} (${roleLabel})`;
+    selectedMarkerSize.value = marker.size;
+    selectedMarkerSizeVal.textContent = `${marker.size}px`;
+  }
+
+  function closeMarkerContextMenu() {
+    markerContextMenu.classList.add("hidden");
+    state.contextMarkerId = null;
+  }
+
+  function openMarkerContextMenu(marker, clientX, clientY) {
+    state.contextMarkerId = marker.id;
+
+    ctxTypePlayer.classList.toggle("active", marker.role === "player");
+    ctxTypeNpc.classList.toggle("active", marker.role === "npc");
+    ctxTypeEnemyHumanoid.classList.toggle(
+      "active",
+      marker.role === "enemy" && marker.enemyType !== "parasite"
+    );
+    ctxTypeEnemyParasite.classList.toggle(
+      "active",
+      marker.role === "enemy" && marker.enemyType === "parasite"
+    );
+
+    ctxPlayerSelect.innerHTML = "";
+    const pPlaceholder = document.createElement("option");
+    pPlaceholder.value = "";
+    pPlaceholder.textContent = "-- 플레이어 선택 --";
+    ctxPlayerSelect.appendChild(pPlaceholder);
+    state.slots.forEach((s) => {
+      const opt = document.createElement("option");
+      opt.value = s.name;
+      opt.textContent = s.name;
+      ctxPlayerSelect.appendChild(opt);
+    });
+    ctxPlayerSelect.value =
+      marker.role === "player" && marker.linkedTarget ? marker.linkedTarget : "";
+
+    ctxNpcSelect.innerHTML = "";
+    const nPlaceholder = document.createElement("option");
+    nPlaceholder.value = "";
+    nPlaceholder.textContent =
+      state.npcs.length > 0 ? "-- NPC 선택 --" : "(등록된 NPC 없음)";
+    ctxNpcSelect.appendChild(nPlaceholder);
+    state.npcs.forEach((n) => {
+      const opt = document.createElement("option");
+      opt.value = n.name;
+      opt.textContent = n.name;
+      ctxNpcSelect.appendChild(opt);
+    });
+    ctxNpcSelect.value =
+      marker.role === "npc" && marker.linkedTarget ? marker.linkedTarget : "";
+
+    markerContextMenu.classList.remove("hidden");
+    const menuWidth = 240;
+    const menuHeight = 270;
+    const left = Math.min(clientX, window.innerWidth - menuWidth - 12);
+    const top = Math.min(clientY, window.innerHeight - menuHeight - 12);
+    markerContextMenu.style.left = `${Math.max(8, left)}px`;
+    markerContextMenu.style.top = `${Math.max(8, top)}px`;
+  }
+
+  function applyMarkerRole(role, linkedTarget = "", enemyType = "humanoid") {
+    if (!state.isHost || !state.contextMarkerId) return;
+    const marker = state.mapState.markers.find(
+      (m) => m.id === state.contextMarkerId
+    );
+    if (!marker) return;
+
+    marker.role = role;
+    marker.linkedTarget = linkedTarget;
+    if (role === "enemy") {
+      marker.enemyType = enemyType;
+      if (!marker.enemySheet) marker.enemySheet = createDefaultSheet();
+      state.selectedSheetKey = `enemy:${marker.id}`;
+    } else if (role === "player" && linkedTarget) {
+      state.selectedSheetKey = `player:${linkedTarget}`;
+    } else if (role === "npc" && linkedTarget) {
+      state.selectedSheetKey = `npc:${linkedTarget}`;
+    }
+
+    closeMarkerContextMenu();
+    renderMap();
+    renderCharacterSheet();
+    syncMapToAll();
+  }
+
+  ctxTypePlayer.addEventListener("click", () => {
+    const target = ctxPlayerSelect.value || state.slots[0]?.name || "";
+    applyMarkerRole("player", target);
+  });
+
+  ctxPlayerSelect.addEventListener("change", () => {
+    if (ctxPlayerSelect.value) {
+      applyMarkerRole("player", ctxPlayerSelect.value);
+    }
+  });
+
+  ctxTypeNpc.addEventListener("click", () => {
+    const target = ctxNpcSelect.value || state.npcs[0]?.name || "";
+    applyMarkerRole("npc", target);
+  });
+
+  ctxNpcSelect.addEventListener("change", () => {
+    if (ctxNpcSelect.value) {
+      applyMarkerRole("npc", ctxNpcSelect.value);
+    }
+  });
+
+  ctxTypeEnemyHumanoid.addEventListener("click", () => {
+    applyMarkerRole("enemy", "", "humanoid");
+  });
+
+  ctxTypeEnemyParasite.addEventListener("click", () => {
+    applyMarkerRole("enemy", "", "parasite");
+  });
+
+  document.addEventListener("click", (e) => {
+    if (
+      !markerContextMenu.classList.contains("hidden") &&
+      !markerContextMenu.contains(e.target)
+    ) {
+      closeMarkerContextMenu();
+    }
+  });
+
+  function renderMap() {
+    const { imageData, scale, markers } = state.mapState;
+    const clampedScale = Math.max(50, Math.min(180, Number(scale) || 100));
+    mapStage.style.width = `${clampedScale}%`;
+    mapScaleInput.value = clampedScale;
+    mapScaleValue.textContent = `${clampedScale}%`;
+
+    if (imageData) {
+      mapImage.src = imageData;
+      mapImage.classList.remove("hidden");
+      mapPlaceholder.classList.add("hidden");
+    } else {
+      mapImage.removeAttribute("src");
+      mapImage.classList.add("hidden");
+      mapPlaceholder.classList.remove("hidden");
+    }
+
+    mapMarkersLayer.innerHTML = "";
+    markers.forEach((marker) => {
+      const el = document.createElement("div");
+      const parasiteClass =
+        marker.role === "enemy" && marker.enemyType === "parasite"
+          ? " role-enemy-parasite"
+          : "";
+      el.className = `map-marker role-${marker.role}${parasiteClass}${
+        state.isHost ? " is-draggable" : ""
+      }${state.selectedMarkerId === marker.id ? " is-selected" : ""}`;
+      el.style.left = `${marker.x}%`;
+      el.style.top = `${marker.y}%`;
+
+      const token = document.createElement("div");
+      token.className = "map-marker-token";
+      token.style.width = `${marker.size}px`;
+      token.style.height = `${marker.size}px`;
+
+      if (marker.role === "npc" && marker.linkedTarget) {
+        const linkedNpc = state.npcs.find((n) => n.name === marker.linkedTarget);
+        if (linkedNpc?.color) {
+          token.style.borderColor = linkedNpc.color;
+        }
+      }
+
+      if (marker.imageData) {
+        const img = document.createElement("img");
+        img.src = marker.imageData;
+        img.alt = marker.name;
+        token.appendChild(img);
+      } else {
+        token.textContent = marker.name.slice(0, 2);
+      }
+
+      const label = document.createElement("span");
+      label.className = "map-marker-label";
+      label.textContent = marker.linkedTarget
+        ? `${marker.name} (${marker.linkedTarget})`
+        : marker.name;
+
+      el.appendChild(token);
+      el.appendChild(label);
+
+      el.addEventListener("click", () => {
+        if (marker.role === "player" && marker.linkedTarget) {
+          state.selectedSheetKey = `player:${marker.linkedTarget}`;
+          renderCharacterSheet();
+        } else if (marker.role === "npc" && marker.linkedTarget) {
+          state.selectedSheetKey = `npc:${marker.linkedTarget}`;
+          renderCharacterSheet();
+        } else if (marker.role === "enemy") {
+          state.selectedSheetKey = `enemy:${marker.id}`;
+          renderCharacterSheet();
+        }
+      });
+
+      if (state.isHost) {
+        el.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          state.selectedMarkerId = marker.id;
+          renderSelectedMarkerBar();
+          openMarkerContextMenu(marker, e.clientX, e.clientY);
+        });
+
+        el.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          closeMarkerContextMenu();
+          state.selectedMarkerId = marker.id;
+          renderSelectedMarkerBar();
+          mapMarkersLayer
+            .querySelectorAll(".map-marker")
+            .forEach((mEl) => mEl.classList.remove("is-selected"));
+          el.classList.add("is-selected");
+
+          const onMove = (moveEvent) => {
+            const rect = mapStage.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const x = ((moveEvent.clientX - rect.left) / rect.width) * 100;
+            const y = ((moveEvent.clientY - rect.top) / rect.height) * 100;
+            marker.x = Math.max(0, Math.min(100, Number(x.toFixed(2))));
+            marker.y = Math.max(0, Math.min(100, Number(y.toFixed(2))));
+            el.style.left = `${marker.x}%`;
+            el.style.top = `${marker.y}%`;
+            scheduleMapSync();
+          };
+
+          const onUp = () => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            if (mapDragSyncTimer) {
+              clearTimeout(mapDragSyncTimer);
+              mapDragSyncTimer = null;
+            }
+            syncMapToAll();
+          };
+
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        });
+      }
+
+      mapMarkersLayer.appendChild(el);
+    });
+
+    renderSelectedMarkerBar();
+  }
+
+  btnToggleMap.addEventListener("click", () => {
+    const collapsed = mapBody.classList.toggle("hidden");
+    btnToggleMap.textContent = collapsed ? "펼치기" : "접기";
+  });
+
+  btnUploadMap.addEventListener("click", () => {
+    if (!state.isHost) return;
+    mapImageFile.value = "";
+    mapImageFile.click();
+  });
+
+  mapImageFile.addEventListener("change", async (e) => {
+    if (!state.isHost) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+    state.mapState.imageData = await compressImageFile(
+      file,
+      1400,
+      "image/jpeg",
+      0.82
+    );
+    renderMap();
+    syncMapToAll();
+  });
+
+  btnClearMap.addEventListener("click", () => {
+    if (!state.isHost) return;
+    state.mapState.imageData = "";
+    renderMap();
+    syncMapToAll();
+  });
+
+  mapScaleInput.addEventListener("input", () => {
+    if (!state.isHost) return;
+    state.mapState.scale = Number(mapScaleInput.value) || 100;
+    renderMap();
+    scheduleMapSync();
+  });
+
+  btnPickMarkerImg.addEventListener("click", () => {
+    if (!state.isHost) return;
+    markerImageFile.value = "";
+    markerImageFile.click();
+  });
+
+  markerImageFile.addEventListener("change", async (e) => {
+    if (!state.isHost) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+    state.pendingMarkerImage = await compressImageFile(
+      file,
+      192,
+      "image/png",
+      0.9
+    );
+    markerImgStatus.textContent = `이미지 선택됨 (${file.name.slice(0, 14)})`;
+  });
+
+  btnAddMarker.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const name = markerNameInput.value.trim();
+    if (!name) return;
+    const id = `mk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const sel = markerRoleSelect.value;
+    const isEnemy = sel === "enemy-humanoid" || sel === "enemy-parasite";
+    const role = isEnemy ? "enemy" : sel === "npc" ? "npc" : "player";
+    const enemyType = sel === "enemy-parasite" ? "parasite" : "humanoid";
+    state.mapState.markers.push({
+      id,
+      name,
+      role,
+      enemyType: isEnemy ? enemyType : undefined,
+      enemySheet: isEnemy ? createDefaultSheet() : undefined,
+      linkedTarget: "",
+      imageData: state.pendingMarkerImage,
+      x: 50,
+      y: 50,
+      size: 48,
+    });
+    state.selectedMarkerId = id;
+    markerNameInput.value = "";
+    state.pendingMarkerImage = "";
+    markerImgStatus.textContent = "기본 아이콘";
+    renderMap();
+    renderCharacterSheet();
+    syncMapToAll();
+  });
+
+  selectedMarkerSize.addEventListener("input", () => {
+    if (!state.isHost || !state.selectedMarkerId) return;
+    const marker = state.mapState.markers.find(
+      (m) => m.id === state.selectedMarkerId
+    );
+    if (!marker) return;
+    marker.size = Number(selectedMarkerSize.value) || 48;
+    renderMap();
+    scheduleMapSync();
+  });
+
+  btnDeleteMarker.addEventListener("click", () => {
+    if (!state.isHost || !state.selectedMarkerId) return;
+    state.mapState.markers = state.mapState.markers.filter(
+      (m) => m.id !== state.selectedMarkerId
+    );
+    state.selectedMarkerId = null;
+    renderMap();
+    renderCharacterSheet();
+    syncMapToAll();
+  });
+
+  // === Character Sheet Rendering & Sync (Players, NPCs, Enemies) ===
+  function getSheetEntryByKey(key) {
+    if (!key) return null;
+    if (key.startsWith("npc:")) {
+      const name = key.slice(4);
+      const npc = state.npcs.find((n) => n.name === name);
+      return npc ? { kind: "npc", entity: npc } : null;
+    }
+    if (key.startsWith("enemy:")) {
+      const id = key.slice(6);
+      const marker = state.mapState.markers.find(
+        (m) => m.id === id && m.role === "enemy"
+      );
+      if (!marker) return null;
+      if (!marker.enemySheet) marker.enemySheet = createDefaultSheet();
+      return {
+        kind: marker.enemyType === "parasite" ? "enemy-parasite" : "enemy-humanoid",
+        marker,
+      };
+    }
+    const playerName = key.startsWith("player:") ? key.slice(7) : key;
+    const slot = state.slots.find((s) => s.name === playerName);
+    return slot ? { kind: "player", entity: slot } : null;
+  }
+
+  function renderCharacterSheet() {
+    const enemyMarkers = state.mapState.markers.filter(
+      (m) => m.role === "enemy"
+    );
+    if (
+      state.slots.length === 0 &&
+      state.npcs.length === 0 &&
+      enemyMarkers.length === 0
+    ) {
+      return;
+    }
+
+    if (!getSheetEntryByKey(state.selectedSheetKey)) {
+      state.selectedSheetKey = state.slots[0]
+        ? `player:${state.slots[0].name}`
+        : state.npcs[0]
+        ? `npc:${state.npcs[0].name}`
+        : enemyMarkers[0]
+        ? `enemy:${enemyMarkers[0].id}`
+        : "";
     }
 
     sheetPlayerSelect.innerHTML = "";
-    state.slots.forEach((slot) => {
-      const opt = document.createElement("option");
-      opt.value = slot.name;
-      opt.textContent =
-        !state.isHost && slot.name === state.myName
-          ? `${slot.name} (나)`
-          : slot.name;
-      sheetPlayerSelect.appendChild(opt);
-    });
-    sheetPlayerSelect.value = state.selectedSheetPlayer;
+    if (state.slots.length > 0) {
+      const playerGroup = document.createElement("optgroup");
+      playerGroup.label = "플레이어";
+      state.slots.forEach((slot) => {
+        const opt = document.createElement("option");
+        opt.value = `player:${slot.name}`;
+        opt.textContent =
+          !state.isHost && slot.name === state.myName
+            ? `${slot.name} (나)`
+            : slot.name;
+        playerGroup.appendChild(opt);
+      });
+      sheetPlayerSelect.appendChild(playerGroup);
+    }
 
-    const targetSlot = state.slots.find(
-      (s) => s.name === state.selectedSheetPlayer
-    );
-    const sheet = targetSlot?.sheet || createDefaultSheet();
-    const canEdit =
-      state.isHost || state.selectedSheetPlayer === state.myName;
+    if (state.npcs.length > 0) {
+      const npcGroup = document.createElement("optgroup");
+      npcGroup.label = "NPC";
+      state.npcs.forEach((npc) => {
+        const opt = document.createElement("option");
+        opt.value = `npc:${npc.name}`;
+        opt.textContent = `[NPC] ${npc.name}`;
+        npcGroup.appendChild(opt);
+      });
+      sheetPlayerSelect.appendChild(npcGroup);
+    }
+
+    if (enemyMarkers.length > 0) {
+      const enemyGroup = document.createElement("optgroup");
+      enemyGroup.label = "적 (붉은색 고정)";
+      enemyMarkers.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = `enemy:${m.id}`;
+        const sub = m.enemyType === "parasite" ? "기생체형" : "인간형";
+        opt.textContent = `[적·${sub}] ${m.name}`;
+        enemyGroup.appendChild(opt);
+      });
+      sheetPlayerSelect.appendChild(enemyGroup);
+    }
+
+    sheetPlayerSelect.value = state.selectedSheetKey;
+
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    const isParasite = target?.kind === "enemy-parasite";
+    const isEnemy =
+      target?.kind === "enemy-humanoid" || target?.kind === "enemy-parasite";
+    const sheet =
+      target?.marker?.enemySheet ||
+      target?.entity?.sheet ||
+      createDefaultSheet();
+    const canEdit = state.isHost;
+
+    sheetPlayerSelect.style.color = isEnemy ? "#ff7b77" : "";
+    sheetSectionInfo.classList.toggle("hidden", isParasite);
+    sheetSectionStats.classList.toggle("hidden", isParasite);
+    sheetSectionSan.classList.toggle("hidden", isParasite);
 
     sheetReadonlyBadge.classList.toggle("hidden", canEdit);
 
@@ -329,7 +888,7 @@
   }
 
   sheetPlayerSelect.addEventListener("change", () => {
-    state.selectedSheetPlayer = sheetPlayerSelect.value;
+    state.selectedSheetKey = sheetPlayerSelect.value;
     renderCharacterSheet();
   });
 
@@ -340,26 +899,26 @@
 
   sheetInputs.forEach((inp) => {
     inp.addEventListener("change", () => {
+      if (!state.isHost) return;
       const field = inp.dataset.sheetField;
-      const canEdit =
-        state.isHost || state.selectedSheetPlayer === state.myName;
-      if (!canEdit) return;
-
       const patch = sanitizeSheetPatch({
         [field]: inp.type === "number" ? Number(inp.value) : inp.value,
       });
 
-      if (state.isHost) {
-        const slot = state.slots.find(
-          (s) => s.name === state.selectedSheetPlayer
-        );
-        if (!slot) return;
-        slot.sheet = { ...slot.sheet, ...patch };
+      const target = getSheetEntryByKey(state.selectedSheetKey);
+      if (!target) return;
+      if (target.marker) {
+        target.marker.enemySheet = {
+          ...(target.marker.enemySheet || createDefaultSheet()),
+          ...patch,
+        };
+        syncMapToAll();
+      } else {
+        target.entity.sheet = {
+          ...(target.entity.sheet || createDefaultSheet()),
+          ...patch,
+        };
         syncRosterToAll();
-      } else if (state.hostConn && state.hostConn.open) {
-        const mySlot = state.slots.find((s) => s.name === state.myName);
-        if (mySlot) mySlot.sheet = { ...mySlot.sheet, ...patch };
-        state.hostConn.send({ type: "sheet-update", patch });
       }
     });
   });
@@ -411,6 +970,7 @@
       removeBtn.addEventListener("click", () => {
         state.npcs = state.npcs.filter((n) => n.name !== npc.name);
         renderNpcControls();
+        syncRosterToAll();
       });
 
       li.appendChild(nameSpan);
@@ -449,9 +1009,10 @@
     if (existing) {
       existing.color = color;
     } else {
-      state.npcs.push({ name, color });
+      state.npcs.push({ name, color, sheet: createDefaultSheet() });
     }
     renderNpcControls();
+    syncRosterToAll();
     speakerSelect.value = `npc:${name}`;
     npcNameInput.value = "";
   }
@@ -492,7 +1053,7 @@
       left.style.cursor = "pointer";
       left.title = "클릭하여 캐릭터 시트 보기";
       left.addEventListener("click", () => {
-        state.selectedSheetPlayer = slot.name;
+        state.selectedSheetKey = `player:${slot.name}`;
         renderCharacterSheet();
       });
 
@@ -563,6 +1124,7 @@
       type: "roster-sync",
       gmName: state.gmName,
       slots: publicSlots,
+      npcs: state.npcs,
     });
   }
 
@@ -638,6 +1200,8 @@
             connected,
             sheet,
           })),
+          npcs: state.npcs,
+          mapState: state.mapState,
         });
 
         syncRosterToAll();
@@ -661,10 +1225,6 @@
         };
         appendLog({ kind: "chat", sender: packet.sender, isGm: false, text });
         broadcast(packet);
-      } else if (data.type === "sheet-update") {
-        const patch = sanitizeSheetPatch(data.patch);
-        authenticatedSlot.sheet = { ...authenticatedSlot.sheet, ...patch };
-        syncRosterToAll();
       } else if (data.type === "dice") {
         const sides = Number(data.sides) || 20;
         const result = rollDiceWithRig(sides);
@@ -734,6 +1294,7 @@
       sheet: createDefaultSheet(),
     }));
     state.connections.clear();
+    state.mapState = { imageData: "", scale: 100, markers: [] };
 
     btnStartHost.disabled = true;
     setBadge("connecting", "호스팅 시작 중...");
@@ -803,6 +1364,8 @@
           state.gmName = data.gmName;
           state.myName = data.assignedName;
           state.slots = data.slots;
+          if (Array.isArray(data.npcs)) state.npcs = data.npcs;
+          if (data.mapState) state.mapState = data.mapState;
           setBadge("online", "접속됨");
           enterRoomView();
           renderRoster();
@@ -818,8 +1381,16 @@
         } else if (data.type === "roster-sync") {
           state.gmName = data.gmName;
           state.slots = data.slots;
+          if (Array.isArray(data.npcs)) state.npcs = data.npcs;
           renderRoster();
           renderCharacterSheet();
+          renderMap();
+        } else if (data.type === "map-sync") {
+          if (data.mapState) {
+            state.mapState = data.mapState;
+            renderMap();
+            renderCharacterSheet();
+          }
         } else if (data.type === "system") {
           appendLog({ kind: "system", text: data.text });
         } else if (data.type === "chat") {
@@ -831,11 +1402,7 @@
             npcColor: data.npcColor,
             text: data.text,
           });
-        } else if (data.type === "sheet-update") {
-        const patch = sanitizeSheetPatch(data.patch);
-        authenticatedSlot.sheet = { ...authenticatedSlot.sheet, ...patch };
-        syncRosterToAll();
-      } else if (data.type === "dice") {
+        } else if (data.type === "dice") {
           appendLog({
             kind: "dice",
             sender: data.sender,
@@ -1081,6 +1648,10 @@
     state.slots = [];
     state.npcs = [];
     state.logHistory = [];
+    state.mapState = { imageData: "", scale: 100, markers: [] };
+    state.selectedMarkerId = null;
+    state.pendingMarkerImage = "";
+    closeMarkerContextMenu();
     viewRoom.classList.remove("active");
     viewHome.classList.add("active");
     setBadge("idle", "오프라인");

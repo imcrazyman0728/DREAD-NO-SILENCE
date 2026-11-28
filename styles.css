@@ -491,6 +491,278 @@ input:focus {
   min-width: 0;
 }
 
+/* Tactical Map */
+.map-card {
+  padding: 18px 20px;
+}
+
+.map-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.map-gm-top-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.map-scale-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.map-scale-label input[type="range"] {
+  width: 84px;
+  accent-color: var(--accent);
+}
+
+.map-body {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.map-gm-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.marker-create-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.marker-create-row input[type="text"] {
+  flex: 1;
+  min-width: 150px;
+  padding: 7px 10px;
+  font-size: 0.88rem;
+}
+
+.marker-create-row select {
+  padding: 7px 10px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.88rem;
+}
+
+.selected-marker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+}
+
+.selected-marker-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.map-viewport {
+  width: 100%;
+  max-height: 460px;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  position: relative;
+}
+
+.map-stage {
+  position: relative;
+  width: 100%;
+  min-height: 280px;
+  margin: 0 auto;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+  user-select: none;
+  touch-action: none;
+}
+
+.map-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+.map-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.88rem;
+  pointer-events: none;
+}
+
+.map-markers-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.map-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  user-select: none;
+  touch-action: none;
+}
+
+.map-marker.is-draggable {
+  cursor: grab;
+}
+
+.map-marker.is-draggable:active {
+  cursor: grabbing;
+}
+
+.map-marker-token {
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--text);
+  background: var(--surface-elevated);
+  border: 2.5px solid var(--success);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  transition: box-shadow 0.12s ease;
+}
+
+.map-marker.role-enemy .map-marker-token {
+  border-color: var(--danger);
+  background: #2a1518;
+}
+
+.map-marker.role-enemy .map-marker-label {
+  color: #ff7b77;
+  border-color: rgba(217, 83, 79, 0.55);
+}
+
+.map-marker.role-enemy-parasite .map-marker-token {
+  border-style: dashed;
+}
+
+.map-marker.role-npc .map-marker-token {
+  border-color: #6fd6c4;
+  background: #142628;
+}
+
+.map-marker.is-selected .map-marker-token {
+  box-shadow: 0 0 0 3px var(--accent), 0 6px 16px rgba(0, 0, 0, 0.65);
+}
+
+/* Marker Context Menu */
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 230px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.context-menu-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.context-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.context-menu-btn {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.context-menu-btn:hover,
+.context-menu-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.context-menu-btn-danger:hover,
+.context-menu-btn-danger.active {
+  border-color: var(--danger);
+  color: #ff7b77;
+}
+
+.context-menu-select {
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.82rem;
+}
+
+.map-marker-token img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.map-marker-label {
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(11, 13, 18, 0.86);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* Character Sheet */
 .sheet-card {
   padding: 18px 20px;
