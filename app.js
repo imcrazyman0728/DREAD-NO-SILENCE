@@ -336,6 +336,7 @@
 
     gmControls.classList.toggle("hidden", !state.isHost);
     speakerSelect.classList.toggle("hidden", !state.isHost);
+    btnImportLog.classList.toggle("hidden", !state.isHost);
     if (state.isHost) {
       riggedDiceInput.value = "";
       renderNpcControls();
@@ -1752,11 +1753,13 @@
   });
 
   btnImportLog.addEventListener("click", () => {
+    if (!state.isHost) return;
     importLogFile.value = "";
     importLogFile.click();
   });
 
   importLogFile.addEventListener("change", async (e) => {
+    if (!state.isHost) return;
     const file = e.target.files?.[0];
     if (!file) return;
     const rawText = await file.text();

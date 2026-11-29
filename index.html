@@ -157,9 +157,10 @@
           </button>
         </aside>
 
-        <!-- 우측: 전술 맵, 캐릭터 시트 & 세션 로그 -->
+        <!-- 우측: 전술 맵 + 세션 로그(가로 배치) & 캐릭터 시트 -->
         <div class="main-column">
-          <section class="card map-card">
+          <div class="map-stage-row">
+            <section class="card map-card">
             <div class="sheet-header">
               <div class="sheet-title-group">
                 <h2>전술 맵</h2>
@@ -228,6 +229,36 @@
               </div>
             </div>
           </section>
+
+          <section class="card stage-card">
+          <div class="stage-header">
+            <div>
+              <h2>세션 로그</h2>
+              <p class="muted">연결 상태 확인 및 실시간 메시지·주사위 테스트</p>
+            </div>
+            <div class="stage-actions">
+              <div class="log-file-actions">
+                <button id="btn-export-log" class="btn btn-sm btn-ghost" type="button">로그 추출</button>
+                <button id="btn-import-log" class="btn btn-sm btn-ghost hidden" type="button">로그 불러오기</button>
+                <input id="import-log-file" type="file" accept=".txt,text/plain" class="hidden" />
+              </div>
+              <div class="quick-dice">
+                <button class="btn btn-sm btn-outline dice-btn" data-sides="6" type="button">d6</button>
+                <button class="btn btn-sm btn-outline dice-btn" data-sides="20" type="button">d20</button>
+                <button class="btn btn-sm btn-outline dice-btn" data-sides="100" type="button">d100</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="session-log" class="session-log" aria-live="polite"></div>
+
+          <form id="chat-form" class="chat-input-row">
+            <select id="speaker-select" class="speaker-select hidden" aria-label="화자 선택"></select>
+            <input id="chat-input" type="text" placeholder="메시지를 입력하세요..." autocomplete="off" />
+            <button class="btn btn-primary" type="submit">전송</button>
+          </form>
+        </section>
+          </div>
 
           <section class="card sheet-card">
             <div class="sheet-header">
@@ -307,35 +338,6 @@
               </div>
             </div>
           </section>
-
-          <section class="card stage-card">
-          <div class="stage-header">
-            <div>
-              <h2>세션 로그</h2>
-              <p class="muted">연결 상태 확인 및 실시간 메시지·주사위 테스트</p>
-            </div>
-            <div class="stage-actions">
-              <div class="log-file-actions">
-                <button id="btn-export-log" class="btn btn-sm btn-ghost" type="button">로그 추출</button>
-                <button id="btn-import-log" class="btn btn-sm btn-ghost" type="button">로그 불러오기</button>
-                <input id="import-log-file" type="file" accept=".txt,text/plain" class="hidden" />
-              </div>
-              <div class="quick-dice">
-                <button class="btn btn-sm btn-outline dice-btn" data-sides="6" type="button">d6</button>
-                <button class="btn btn-sm btn-outline dice-btn" data-sides="20" type="button">d20</button>
-                <button class="btn btn-sm btn-outline dice-btn" data-sides="100" type="button">d100</button>
-              </div>
-            </div>
-          </div>
-
-          <div id="session-log" class="session-log" aria-live="polite"></div>
-
-          <form id="chat-form" class="chat-input-row">
-            <select id="speaker-select" class="speaker-select hidden" aria-label="화자 선택"></select>
-            <input id="chat-input" type="text" placeholder="메시지를 입력하세요..." autocomplete="off" />
-            <button class="btn btn-primary" type="submit">전송</button>
-          </form>
-        </section>
         </div>
       </div>
     </main>

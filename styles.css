@@ -29,7 +29,7 @@ body {
 }
 
 .app-shell {
-  max-width: 1080px;
+  max-width: 1440px;
   margin: 0 auto;
   padding: 24px 20px 48px;
 }
@@ -489,6 +489,19 @@ input:focus {
   flex-direction: column;
   gap: 20px;
   min-width: 0;
+}
+
+.map-stage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.9fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+@media (max-width: 1024px) {
+  .map-stage-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Tactical Map */
@@ -959,7 +972,17 @@ input:focus {
 .stage-card {
   display: flex;
   flex-direction: column;
-  height: 440px;
+  height: 100%;
+  min-height: 460px;
+  max-height: 640px;
+}
+
+@media (max-width: 1024px) {
+  .stage-card {
+    height: 440px;
+    min-height: 0;
+    max-height: none;
+  }
 }
 
 .stage-header {
