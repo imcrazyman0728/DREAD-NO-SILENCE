@@ -6,9 +6,16 @@
   <title>DREAD: NO SILENCE — TRPG 세션 로비</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="https://www.youtube.com/iframe_api" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
+  <div id="omen-banner" class="omen-banner hidden" aria-live="assertive">
+    불길한 느낌이 든다. 방금의 선택은 미래에 영향을 미칠 것 같다.
+  </div>
+  <div class="omen-yt-host" aria-hidden="true">
+    <div id="omen-yt-player"></div>
+  </div>
   <div class="app-shell">
     <header class="top-bar">
       <div class="brand">
@@ -150,6 +157,26 @@
               </div>
               <ul id="npc-list" class="npc-list"></ul>
             </div>
+
+            <div class="gm-section">
+              <div class="label-row">
+                <label for="slowmode-input">채팅 슬로우 모드 (초)</label>
+                <span class="hint">0 = 꺼짐</span>
+              </div>
+              <input id="slowmode-input" type="number" min="0" max="300" value="0" />
+            </div>
+
+            <div class="gm-section">
+              <label>연출 &amp; 세션 백업</label>
+              <button id="btn-trigger-omen" class="btn btn-sm btn-danger full-width" type="button">
+                불길한 예감 연출 (5초)
+              </button>
+              <div class="session-backup-row">
+                <button id="btn-export-session" class="btn btn-sm btn-outline" type="button">세션 저장</button>
+                <button id="btn-import-session" class="btn btn-sm btn-ghost" type="button">세션 불러오기</button>
+                <input id="import-session-file" type="file" accept=".json,application/json" class="hidden" />
+              </div>
+            </div>
           </div>
 
           <button id="btn-leave-room" class="btn btn-danger full-width" type="button">
@@ -233,7 +260,10 @@
           <section class="card stage-card">
           <div class="stage-header">
             <div>
-              <h2>세션 로그</h2>
+              <div class="stage-title-row">
+                <h2>세션 로그</h2>
+                <span id="slowmode-badge" class="pill hidden">슬로우 0초</span>
+              </div>
               <p class="muted">연결 상태 확인 및 실시간 메시지·주사위 테스트</p>
             </div>
             <div class="stage-actions">
@@ -254,6 +284,8 @@
 
           <form id="chat-form" class="chat-input-row">
             <select id="speaker-select" class="speaker-select hidden" aria-label="화자 선택"></select>
+            <button id="btn-chat-image" class="btn btn-sm btn-ghost" type="button" title="이미지 업로드">이미지</button>
+            <input id="chat-image-file" type="file" accept="image/*" class="hidden" />
             <input id="chat-input" type="text" placeholder="메시지를 입력하세요..." autocomplete="off" />
             <button class="btn btn-primary" type="submit">전송</button>
           </form>

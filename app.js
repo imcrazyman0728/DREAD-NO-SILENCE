@@ -40,6 +40,15 @@
   const btnAddNpc = document.getElementById("btn-add-npc");
   const npcListEl = document.getElementById("npc-list");
   const speakerSelect = document.getElementById("speaker-select");
+  const slowmodeInput = document.getElementById("slowmode-input");
+  const slowmodeBadge = document.getElementById("slowmode-badge");
+  const btnTriggerOmen = document.getElementById("btn-trigger-omen");
+  const omenBanner = document.getElementById("omen-banner");
+  const btnExportSession = document.getElementById("btn-export-session");
+  const btnImportSession = document.getElementById("btn-import-session");
+  const importSessionFile = document.getElementById("import-session-file");
+  const btnChatImage = document.getElementById("btn-chat-image");
+  const chatImageFile = document.getElementById("chat-image-file");
 
   const btnExportLog = document.getElementById("btn-export-log");
   const btnImportLog = document.getElementById("btn-import-log");
@@ -134,6 +143,8 @@
     pendingMarkerImage: "",
     selectedMarkerId: null,
     contextMarkerId: null,
+    slowModeSeconds: 0,
+    lastPlayerActionAt: 0,
   };
 
   function createDefaultSheet() {
@@ -213,6 +224,7 @@
     isNpc = false,
     npcColor = "",
     text = "",
+    imageData = "",
     time = formatTime(),
   }) {
     const resolvedNpcColor = isNpc ? sanitizeHexColor(npcColor) : "";
@@ -224,6 +236,7 @@
       isNpc,
       npcColor: resolvedNpcColor,
       text,
+      imageData: imageData || "",
     });
 
     const row = document.createElement("div");
@@ -251,6 +264,38 @@
       msgSpan.textContent = text;
       row.appendChild(senderSpan);
       row.appendChild(msgSpan);
+    } else if (kind === "image") {
+      const senderSpan = document.createElement("span");
+      senderSpan.className = senderClass;
+      senderSpan.textContent = `${isNpc ? `[NPC] ${sender}` : sender}:`;
+      if (resolvedNpcColor) senderSpan.style.color = resolvedNpcColor;
+      row.appendChild(senderSpan);
+
+      if (text) {
+        const msgSpan = document.createElement("span");
+        msgSpan.textContent = text;
+        if (resolvedNpcColor) msgSpan.style.color = resolvedNpcColor;
+        row.appendChild(msgSpan);
+      }
+
+      if (imageData) {
+        const imgWrap = document.createElement("div");
+        imgWrap.className = "log-image-wrap";
+        const img = document.createElement("img");
+        img.className = "log-image";
+        img.src = imageData;
+        img.alt = "채팅 이미지";
+        img.addEventListener("click", () => {
+          const win = window.open();
+          if (win) {
+            win.document.write(
+              `<body style="margin:0;background:#0b0d12;display:flex;align-items:center;justify-content:center;min-height:100vh;"><img src="${imageData}" style="max-width:100%;max-height:100vh;"/></body>`
+            );
+          }
+        });
+        imgWrap.appendChild(img);
+        row.appendChild(imgWrap);
+      }
     } else {
       const senderSpan = document.createElement("span");
       senderSpan.className = senderClass;
@@ -339,6 +384,7 @@
     btnImportLog.classList.toggle("hidden", !state.isHost);
     if (state.isHost) {
       riggedDiceInput.value = "";
+      slowmodeInput.value = state.slowModeSeconds;
       renderNpcControls();
       state.selectedSheetKey = state.slots[0]
         ? `player:${state.slots[0].name}`
@@ -346,6 +392,8 @@
     } else {
       state.selectedSheetKey = `player:${state.myName}`;
     }
+    state.lastPlayerActionAt = 0;
+    updateSlowmodeBadge();
     sheetBody.classList.remove("hidden");
     btnToggleSheet.textContent = "접기";
     renderCharacterSheet();
@@ -1374,6 +1422,7 @@
           })),
           npcs: state.npcs,
           mapState: state.mapState,
+          slowModeSeconds: state.slowModeSeconds,
         });
 
         syncRosterToAll();
@@ -1386,6 +1435,21 @@
       // Ignore unauthenticated messages
       if (!authenticatedSlot) return;
 
+      const isRateLimitedAction =
+        data.type === "chat" ||
+        data.type === "chat-image" ||
+        data.type === "dice";
+      if (isRateLimitedAction && state.slowModeSeconds > 0) {
+        const now = Date.now();
+        const elapsed = (now - (authenticatedSlot.lastActionAt || 0)) / 1000;
+        if (elapsed < state.slowModeSeconds) {
+          const remaining = Math.ceil(state.slowModeSeconds - elapsed);
+          conn.send({ type: "slowmode-notice", remaining });
+          return;
+        }
+        authenticatedSlot.lastActionAt = now;
+      }
+
       if (data.type === "chat") {
         const text = String(data.text || "").trim();
         if (!text) return;
@@ -1396,6 +1460,26 @@
           text,
         };
         appendLog({ kind: "chat", sender: packet.sender, isGm: false, text });
+        broadcast(packet);
+      } else if (data.type === "chat-image") {
+        const imageData = String(data.imageData || "");
+        if (!imageData.startsWith("data:image/")) return;
+        const text = String(data.text || "").trim();
+        const packet = {
+          type: "chat-image",
+          sender: authenticatedSlot.name,
+          isGm: false,
+          isNpc: false,
+          text,
+          imageData,
+        };
+        appendLog({
+          kind: "image",
+          sender: packet.sender,
+          isGm: false,
+          text,
+          imageData,
+        });
         broadcast(packet);
       } else if (data.type === "dice") {
         const sides = Number(data.sides) || 20;
@@ -1538,6 +1622,7 @@
           state.slots = data.slots;
           if (Array.isArray(data.npcs)) state.npcs = data.npcs;
           if (data.mapState) state.mapState = data.mapState;
+          state.slowModeSeconds = Number(data.slowModeSeconds) || 0;
           setBadge("online", "접속됨");
           enterRoomView();
           renderRoster();
@@ -1574,6 +1659,16 @@
             npcColor: data.npcColor,
             text: data.text,
           });
+        } else if (data.type === "chat-image") {
+          appendLog({
+            kind: "image",
+            sender: data.sender,
+            isGm: data.isGm,
+            isNpc: data.isNpc,
+            npcColor: data.npcColor,
+            text: data.text,
+            imageData: data.imageData,
+          });
         } else if (data.type === "dice") {
           appendLog({
             kind: "dice",
@@ -1583,6 +1678,18 @@
             npcColor: data.npcColor,
             text: data.text,
           });
+        } else if (data.type === "slowmode-sync") {
+          state.slowModeSeconds = Number(data.seconds) || 0;
+          updateSlowmodeBadge();
+        } else if (data.type === "slowmode-notice") {
+          appendLog({
+            kind: "system",
+            text: `슬로우 모드 적용 중입니다. ${data.remaining}초 후 다시 시도하세요.`,
+          });
+        } else if (data.type === "omen-trigger") {
+          triggerOmenEffect();
+        } else if (data.type === "session-restore") {
+          applyRestoredSession(data.session);
         } else if (data.type === "log-import") {
           if (Array.isArray(data.entries)) {
             appendLog({ kind: "system", text: "--- 불러온 세션 로그 ---" });
@@ -1624,11 +1731,255 @@
     });
   });
 
-  // === Room Actions (Chat, Dice, Log Export/Import, Copy, Leave) ===
+  // === Slowmode, Chat Images, Full Session Backup, Omen Effect ===
+  function updateSlowmodeBadge() {
+    if (state.slowModeSeconds > 0) {
+      slowmodeBadge.textContent = `슬로우 ${state.slowModeSeconds}초`;
+      slowmodeBadge.classList.remove("hidden");
+    } else {
+      slowmodeBadge.classList.add("hidden");
+    }
+  }
+
+  function checkPlayerSlowmode() {
+    if (state.isHost || state.slowModeSeconds <= 0) return true;
+    const now = Date.now();
+    const elapsed = (now - state.lastPlayerActionAt) / 1000;
+    if (elapsed < state.slowModeSeconds) {
+      const remaining = Math.ceil(state.slowModeSeconds - elapsed);
+      appendLog({
+        kind: "system",
+        text: `슬로우 모드 적용 중입니다. ${remaining}초 후 다시 시도하세요.`,
+      });
+      return false;
+    }
+    state.lastPlayerActionAt = now;
+    return true;
+  }
+
+  slowmodeInput.addEventListener("change", () => {
+    if (!state.isHost) return;
+    const sec = Math.max(0, Math.min(300, Math.trunc(Number(slowmodeInput.value) || 0)));
+    slowmodeInput.value = sec;
+    state.slowModeSeconds = sec;
+    updateSlowmodeBadge();
+    broadcast({ type: "slowmode-sync", seconds: sec });
+    appendLog({
+      kind: "system",
+      text:
+        sec > 0
+          ? `채팅 슬로우 모드가 ${sec}초로 설정되었습니다.`
+          : "채팅 슬로우 모드가 해제되었습니다.",
+    });
+  });
+
+  // YouTube IFrame Player for Omen Effect
+  let ytPlayer = null;
+  let omenFadeStartTimer = null;
+  let omenFadeInterval = null;
+  let omenHideTimer = null;
+
+  function initYouTubeOmenPlayer() {
+    if (ytPlayer || !window.YT || !window.YT.Player) return;
+    ytPlayer = new window.YT.Player("omen-yt-player", {
+      height: "1",
+      width: "1",
+      videoId: "NEhOvYGAwzk",
+      playerVars: {
+        autoplay: 0,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        rel: 0,
+      },
+    });
+  }
+
+  window.onYouTubeIframeAPIReady = initYouTubeOmenPlayer;
+  if (window.YT && window.YT.Player) {
+    initYouTubeOmenPlayer();
+  }
+
+  function clearOmenTimers() {
+    if (omenFadeStartTimer) clearTimeout(omenFadeStartTimer);
+    if (omenFadeInterval) clearInterval(omenFadeInterval);
+    if (omenHideTimer) clearTimeout(omenHideTimer);
+    omenFadeStartTimer = null;
+    omenFadeInterval = null;
+    omenHideTimer = null;
+  }
+
+  function stopOmenEffect() {
+    clearOmenTimers();
+    omenBanner.classList.remove("is-visible");
+    omenBanner.classList.add("hidden");
+    if (ytPlayer && typeof ytPlayer.stopVideo === "function") {
+      try {
+        ytPlayer.stopVideo();
+      } catch {}
+    }
+  }
+
+  function triggerOmenEffect() {
+    clearOmenTimers();
+    omenBanner.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      omenBanner.classList.add("is-visible");
+    });
+
+    if (ytPlayer && typeof ytPlayer.playVideo === "function") {
+      try {
+        ytPlayer.setVolume(100);
+        ytPlayer.seekTo(0, true);
+        ytPlayer.playVideo();
+      } catch {}
+    }
+
+    // Play for ~3.5s, then fade out audio & banner together over ~1.5s (total ~5s)
+    omenFadeStartTimer = setTimeout(() => {
+      omenBanner.classList.remove("is-visible");
+      let vol = 100;
+      omenFadeInterval = setInterval(() => {
+        vol = Math.max(0, vol - 7);
+        if (ytPlayer && typeof ytPlayer.setVolume === "function") {
+          try {
+            ytPlayer.setVolume(vol);
+          } catch {}
+        }
+        if (vol <= 0 && omenFadeInterval) {
+          clearInterval(omenFadeInterval);
+          omenFadeInterval = null;
+        }
+      }, 100);
+
+      omenHideTimer = setTimeout(() => {
+        stopOmenEffect();
+      }, 1550);
+    }, 3500);
+  }
+
+  btnTriggerOmen.addEventListener("click", () => {
+    if (!state.isHost) return;
+    triggerOmenEffect();
+    broadcast({ type: "omen-trigger" });
+  });
+
+  // Full Session Export & Import (.json)
+  function buildSessionPayload() {
+    return {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      gmName: state.gmName,
+      slowModeSeconds: state.slowModeSeconds,
+      slots: state.slots.map(({ name, sheet }) => ({ name, sheet })),
+      npcs: state.npcs,
+      mapState: state.mapState,
+      logHistory: state.logHistory,
+    };
+  }
+
+  function applyRestoredSession(session) {
+    if (!session || typeof session !== "object") return;
+    if (session.gmName) state.gmName = String(session.gmName);
+    state.slowModeSeconds = Number(session.slowModeSeconds) || 0;
+    if (state.isHost) slowmodeInput.value = state.slowModeSeconds;
+    updateSlowmodeBadge();
+
+    if (Array.isArray(session.slots)) {
+      if (state.isHost) {
+        const prevConnected = new Map(
+          state.slots.map((s) => [s.name, { connected: s.connected, peerId: s.peerId }])
+        );
+        state.slots = session.slots.map((s) => {
+          const prev = prevConnected.get(s.name);
+          return {
+            name: String(s.name),
+            connected: prev ? prev.connected : false,
+            peerId: prev ? prev.peerId : null,
+            sheet: { ...createDefaultSheet(), ...(s.sheet || {}) },
+          };
+        });
+      } else {
+        state.slots = session.slots.map((s) => ({
+          name: String(s.name),
+          connected: Boolean(s.connected),
+          sheet: { ...createDefaultSheet(), ...(s.sheet || {}) },
+        }));
+      }
+    }
+
+    if (Array.isArray(session.npcs)) {
+      state.npcs = session.npcs;
+    }
+    if (session.mapState && typeof session.mapState === "object") {
+      state.mapState = {
+        imageData: session.mapState.imageData || "",
+        scale: Number(session.mapState.scale) || 100,
+        isometric: Boolean(session.mapState.isometric),
+        markers: Array.isArray(session.mapState.markers)
+          ? session.mapState.markers
+          : [],
+      };
+    }
+
+    sessionLog.innerHTML = "";
+    state.logHistory = [];
+    if (Array.isArray(session.logHistory)) {
+      session.logHistory.forEach((entry) => appendLog(entry));
+    }
+    appendLog({ kind: "system", text: "저장된 세션 전체를 불러왔습니다." });
+
+    if (state.isHost) renderNpcControls();
+    renderRoster();
+    renderCharacterSheet();
+    renderMap();
+  }
+
+  btnExportSession.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const payload = buildSessionPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    a.href = url;
+    a.download = `trpg-session-${state.roomId || "backup"}-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  btnImportSession.addEventListener("click", () => {
+    if (!state.isHost) return;
+    importSessionFile.value = "";
+    importSessionFile.click();
+  });
+
+  importSessionFile.addEventListener("change", async (e) => {
+    if (!state.isHost) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      applyRestoredSession(parsed);
+      broadcast({ type: "session-restore", session: buildSessionPayload() });
+    } catch {
+      appendLog({
+        kind: "system",
+        text: "세션 파일을 불러오는 중 오류가 발생했습니다. 올바른 JSON 백업 파일인지 확인하세요.",
+      });
+    }
+  });
+
+  // === Room Actions (Chat, Chat Image, Dice, Log Export/Import, Copy, Leave) ===
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = chatInput.value.trim();
     if (!text) return;
+    if (!checkPlayerSlowmode()) return;
     chatInput.value = "";
 
     if (state.isHost) {
@@ -1641,8 +1992,49 @@
     }
   });
 
+  btnChatImage.addEventListener("click", () => {
+    chatImageFile.value = "";
+    chatImageFile.click();
+  });
+
+  chatImageFile.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!checkPlayerSlowmode()) return;
+
+    const imageData = await compressImageFile(file, 900, "image/jpeg", 0.8);
+    const caption = chatInput.value.trim();
+    chatInput.value = "";
+
+    if (state.isHost) {
+      const { sender, isGm, isNpc, npcColor } = getActiveGmSpeaker();
+      const packet = {
+        type: "chat-image",
+        sender,
+        isGm,
+        isNpc,
+        npcColor,
+        text: caption,
+        imageData,
+      };
+      appendLog({
+        kind: "image",
+        sender,
+        isGm,
+        isNpc,
+        npcColor,
+        text: caption,
+        imageData,
+      });
+      broadcast(packet);
+    } else if (state.hostConn && state.hostConn.open) {
+      state.hostConn.send({ type: "chat-image", text: caption, imageData });
+    }
+  });
+
   document.querySelectorAll(".dice-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (!checkPlayerSlowmode()) return;
       const sides = Number(btn.dataset.sides) || 20;
       if (state.isHost) {
         const { sender, isGm, isNpc, npcColor } = getActiveGmSpeaker();
@@ -1668,6 +2060,9 @@
       : "";
     if (entry.kind === "dice") {
       return `[${entry.time}] [DICE] ${roleTag}${entry.sender}: ${entry.text}`;
+    }
+    if (entry.kind === "image") {
+      return `[${entry.time}] ${roleTag}${entry.sender}: [이미지]${entry.text ? ` ${entry.text}` : ""}`;
     }
     return `[${entry.time}] ${roleTag}${entry.sender}: ${entry.text}`;
   }
@@ -1817,11 +2212,15 @@
 
   function leaveRoom() {
     cleanupPeer();
+    stopOmenEffect();
     state.isHost = false;
     state.roomId = "";
     state.slots = [];
     state.npcs = [];
     state.logHistory = [];
+    state.slowModeSeconds = 0;
+    state.lastPlayerActionAt = 0;
+    updateSlowmodeBadge();
     state.mapState = { imageData: "", scale: 100, isometric: false, markers: [] };
     state.mapView = { panX: 0, panY: 0, rotation: 0, zoom: 1 };
     state.selectedMarkerId = null;

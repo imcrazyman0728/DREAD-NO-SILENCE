@@ -1155,6 +1155,72 @@ input:focus {
   color: #6fd6c4;
 }
 
+.session-backup-row {
+  display: flex;
+  gap: 6px;
+}
+
+.session-backup-row .btn {
+  flex: 1;
+}
+
+.stage-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.log-image-wrap {
+  margin-top: 6px;
+}
+
+.log-image {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+/* Omen Banner & Hidden YouTube Host */
+.omen-banner {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  max-width: min(92vw, 720px);
+  padding: 14px 24px;
+  background: rgba(14, 10, 14, 0.94);
+  border: 1px solid rgba(217, 83, 79, 0.7);
+  border-radius: 10px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75);
+  color: #f6b0ae;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 1.5s ease;
+  pointer-events: none;
+}
+
+.omen-banner.is-visible {
+  opacity: 1;
+}
+
+.omen-yt-host {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  left: -9999px;
+  top: -9999px;
+}
+
 .chat-input-row {
   display: flex;
   gap: 8px;
