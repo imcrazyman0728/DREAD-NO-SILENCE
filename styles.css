@@ -976,6 +976,28 @@ input:focus {
   margin-top: 2px;
 }
 
+.roster-item.is-dead {
+  opacity: 0.65;
+  border-color: #3a3d46;
+}
+
+.dead-tag {
+  font-size: 0.72rem;
+  color: #9ea5b3;
+  font-weight: 700;
+}
+
+.pill-dead {
+  color: #a0a7b5;
+  border-color: #4a5060;
+  background: rgba(120, 128, 145, 0.16);
+}
+
+.log-entry.is-dead .log-sender,
+.log-entry.is-dead .log-text {
+  color: #7e8696;
+}
+
 /* Stage / Log */
 .stage-card {
   display: flex;

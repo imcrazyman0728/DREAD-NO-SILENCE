@@ -30,6 +30,9 @@
   const copyFeedback = document.getElementById("copy-feedback");
   const rosterCount = document.getElementById("roster-count");
   const rosterList = document.getElementById("roster-list");
+  const rosterAddRow = document.getElementById("roster-add-row");
+  const addPlayerNameInput = document.getElementById("add-player-name-input");
+  const btnAddPlayer = document.getElementById("btn-add-player");
   const displayMyRole = document.getElementById("display-my-role");
   const btnLeaveRoom = document.getElementById("btn-leave-room");
 
@@ -42,6 +45,7 @@
   const speakerSelect = document.getElementById("speaker-select");
   const slowmodeInput = document.getElementById("slowmode-input");
   const slowmodeBadge = document.getElementById("slowmode-badge");
+  const deadStatusBadge = document.getElementById("dead-status-badge");
   const btnTriggerOmen = document.getElementById("btn-trigger-omen");
   const omenBanner = document.getElementById("omen-banner");
   const btnTriggerBoss = document.getElementById("btn-trigger-boss");
@@ -228,11 +232,30 @@
       : "#6fd6c4";
   }
 
+  function isPlayerDead(slot) {
+    return Number(slot?.sheet?.hp) <= 0;
+  }
+
+  function isMyCharacterDead() {
+    if (state.isHost) return false;
+    const mySlot = state.slots.find((s) => s.name === state.myName);
+    return isPlayerDead(mySlot);
+  }
+
+  function updateDeadStateUI() {
+    const dead = isMyCharacterDead();
+    deadStatusBadge.classList.toggle("hidden", !dead);
+    document.querySelectorAll(".dice-btn").forEach((btn) => {
+      btn.disabled = dead;
+    });
+  }
+
   function appendLog({
     kind = "chat",
     sender = "",
     isGm = false,
     isNpc = false,
+    isDead = false,
     npcColor = "",
     text = "",
     imageData = "",
@@ -245,13 +268,14 @@
       sender,
       isGm,
       isNpc,
+      isDead: Boolean(isDead),
       npcColor: resolvedNpcColor,
       text,
       imageData: imageData || "",
     });
 
     const row = document.createElement("div");
-    row.className = "log-entry";
+    row.className = `log-entry${isDead ? " is-dead" : ""}`;
 
     const timeSpan = document.createElement("span");
     timeSpan.className = "log-time";
@@ -312,8 +336,9 @@
       senderSpan.className = senderClass;
       senderSpan.textContent = `${isNpc ? `[NPC] ${sender}` : sender}:`;
       const msgSpan = document.createElement("span");
+      msgSpan.className = "log-text";
       msgSpan.textContent = text;
-      if (resolvedNpcColor) {
+      if (resolvedNpcColor && !isDead) {
         senderSpan.style.color = resolvedNpcColor;
         msgSpan.style.color = resolvedNpcColor;
       }
@@ -393,6 +418,7 @@
     gmControls.classList.toggle("hidden", !state.isHost);
     speakerSelect.classList.toggle("hidden", !state.isHost);
     btnImportLog.classList.toggle("hidden", !state.isHost);
+    rosterAddRow.classList.toggle("hidden", !state.isHost);
     if (state.isHost) {
       riggedDiceInput.value = "";
       slowmodeInput.value = state.slowModeSeconds;
@@ -405,6 +431,7 @@
     }
     state.lastPlayerActionAt = 0;
     updateSlowmodeBadge();
+    updateDeadStateUI();
     sheetBody.classList.remove("hidden");
     btnToggleSheet.textContent = "접기";
     renderCharacterSheet();
@@ -1145,11 +1172,22 @@
         };
         syncMapToAll();
       } else {
+        const prevDead =
+          target.kind === "player" && isPlayerDead(target.entity);
         target.entity.sheet = {
           ...(target.entity.sheet || createDefaultSheet()),
           ...patch,
         };
+        const nowDead =
+          target.kind === "player" && isPlayerDead(target.entity);
         syncRosterToAll();
+        if (target.kind === "player" && prevDead !== nowDead) {
+          const msg = nowDead
+            ? `${target.entity.name} 님이 사망 상태가 되었습니다.`
+            : `${target.entity.name} 님이 소생했습니다.`;
+          appendLog({ kind: "system", text: msg });
+          broadcast({ type: "system", text: msg });
+        }
       }
     });
   });
@@ -1276,8 +1314,9 @@
 
     // Player slots
     state.slots.forEach((slot) => {
+      const dead = isPlayerDead(slot);
       const li = document.createElement("li");
-      li.className = "roster-item";
+      li.className = `roster-item${dead ? " is-dead" : ""}`;
 
       const left = document.createElement("div");
       left.className = "roster-name-wrap";
@@ -1315,6 +1354,13 @@
       right.style.alignItems = "center";
       right.style.gap = "6px";
 
+      if (dead) {
+        const deadTag = document.createElement("span");
+        deadTag.className = "dead-tag";
+        deadTag.textContent = "[사망]";
+        right.appendChild(deadTag);
+      }
+
       const tag = document.createElement("span");
       tag.className = `roster-tag ${slot.connected ? "online" : ""}`;
       tag.textContent = slot.connected ? "접속됨" : "대기 중";
@@ -1329,10 +1375,72 @@
         right.appendChild(kickBtn);
       }
 
+      if (state.isHost) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-ghost kick-btn";
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", () => deletePlayerSlot(slot));
+        right.appendChild(delBtn);
+      }
+
       li.appendChild(right);
       rosterList.appendChild(li);
     });
   }
+
+  function addPlayerSlot() {
+    if (!state.isHost) return;
+    const name = addPlayerNameInput.value.trim();
+    if (!name) return;
+    if (state.slots.some((s) => s.name === name)) {
+      appendLog({
+        kind: "system",
+        text: `"${name}" 플레이어는 이미 목록에 있습니다.`,
+      });
+      return;
+    }
+    state.slots.push({
+      name,
+      connected: false,
+      peerId: null,
+      sheet: createDefaultSheet(),
+      lastActionAt: 0,
+    });
+    addPlayerNameInput.value = "";
+    syncRosterToAll();
+    const msg = `${name} 플레이어가 세션 명단에 추가되었습니다.`;
+    appendLog({ kind: "system", text: msg });
+    broadcast({ type: "system", text: msg });
+  }
+
+  function deletePlayerSlot(slot) {
+    if (!state.isHost) return;
+    if (slot.connected && slot.peerId) {
+      const conn = state.connections.get(slot.peerId);
+      if (conn) {
+        conn.send({
+          type: "kicked",
+          reason: "호스트에 의해 플레이어 목록에서 삭제되었습니다.",
+        });
+        setTimeout(() => conn.close(), 100);
+      }
+      state.connections.delete(slot.peerId);
+    }
+    state.slots = state.slots.filter((s) => s.name !== slot.name);
+    syncRosterToAll();
+    const msg = `${slot.name} 플레이어가 세션 명단에서 삭제되었습니다.`;
+    appendLog({ kind: "system", text: msg });
+    broadcast({ type: "system", text: msg });
+  }
+
+  btnAddPlayer.addEventListener("click", addPlayerSlot);
+  addPlayerNameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addPlayerSlot();
+    }
+  });
 
   // === Host Logic ===
   function broadcast(payload, excludePeerId = null) {
@@ -1346,6 +1454,7 @@
   function syncRosterToAll() {
     renderRoster();
     renderCharacterSheet();
+    updateDeadStateUI();
     const publicSlots = state.slots.map(({ name, connected, sheet }) => ({
       name,
       connected,
@@ -1464,23 +1573,33 @@
       if (data.type === "chat") {
         const text = String(data.text || "").trim();
         if (!text) return;
+        const dead = isPlayerDead(authenticatedSlot);
         const packet = {
           type: "chat",
           sender: authenticatedSlot.name,
           isGm: false,
+          isDead: dead,
           text,
         };
-        appendLog({ kind: "chat", sender: packet.sender, isGm: false, text });
+        appendLog({
+          kind: "chat",
+          sender: packet.sender,
+          isGm: false,
+          isDead: dead,
+          text,
+        });
         broadcast(packet);
       } else if (data.type === "chat-image") {
         const imageData = String(data.imageData || "");
         if (!imageData.startsWith("data:image/")) return;
         const text = String(data.text || "").trim();
+        const dead = isPlayerDead(authenticatedSlot);
         const packet = {
           type: "chat-image",
           sender: authenticatedSlot.name,
           isGm: false,
           isNpc: false,
+          isDead: dead,
           text,
           imageData,
         };
@@ -1488,11 +1607,19 @@
           kind: "image",
           sender: packet.sender,
           isGm: false,
+          isDead: dead,
           text,
           imageData,
         });
         broadcast(packet);
       } else if (data.type === "dice") {
+        if (isPlayerDead(authenticatedSlot)) {
+          conn.send({
+            type: "system",
+            text: "사망 상태에서는 주사위를 굴릴 수 없습니다.",
+          });
+          return;
+        }
         const sides = Number(data.sides) || 20;
         const result = rollDiceWithRig(sides);
         const text = `d${sides} 주사위 굴림 → ${result}`;
@@ -1653,6 +1780,7 @@
           renderRoster();
           renderCharacterSheet();
           renderMap();
+          updateDeadStateUI();
         } else if (data.type === "map-sync") {
           if (data.mapState) {
             state.mapState = data.mapState;
@@ -1667,6 +1795,7 @@
             sender: data.sender,
             isGm: data.isGm,
             isNpc: data.isNpc,
+            isDead: Boolean(data.isDead),
             npcColor: data.npcColor,
             text: data.text,
           });
@@ -1676,6 +1805,7 @@
             sender: data.sender,
             isGm: data.isGm,
             isNpc: data.isNpc,
+            isDead: Boolean(data.isDead),
             npcColor: data.npcColor,
             text: data.text,
             imageData: data.imageData,
@@ -2078,6 +2208,7 @@
     renderRoster();
     renderCharacterSheet();
     renderMap();
+    updateDeadStateUI();
   }
 
   btnExportSession.addEventListener("click", () => {
@@ -2179,6 +2310,7 @@
 
   document.querySelectorAll(".dice-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (isMyCharacterDead()) return;
       if (!checkPlayerSlowmode()) return;
       const sides = Number(btn.dataset.sides) || 20;
       if (state.isHost) {

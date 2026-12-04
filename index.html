@@ -148,6 +148,10 @@
             <span id="roster-count" class="pill">0 / 0</span>
           </div>
           <ul id="roster-list" class="roster-list"></ul>
+          <div id="roster-add-row" class="npc-add-row hidden">
+            <input id="add-player-name-input" type="text" placeholder="새 플레이어 이름" maxlength="24" />
+            <button id="btn-add-player" class="btn btn-sm btn-outline" type="button">추가</button>
+          </div>
 
           <div class="divider"></div>
 
@@ -286,6 +290,7 @@
               <div class="stage-title-row">
                 <h2>세션 로그</h2>
                 <span id="slowmode-badge" class="pill hidden">슬로우 0초</span>
+                <span id="dead-status-badge" class="pill pill-dead hidden">사망 (주사위 불가)</span>
               </div>
               <p class="muted">연결 상태 확인 및 실시간 메시지·주사위 테스트</p>
             </div>
