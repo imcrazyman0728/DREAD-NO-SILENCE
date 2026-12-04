@@ -44,6 +44,17 @@
   const slowmodeBadge = document.getElementById("slowmode-badge");
   const btnTriggerOmen = document.getElementById("btn-trigger-omen");
   const omenBanner = document.getElementById("omen-banner");
+  const btnTriggerBoss = document.getElementById("btn-trigger-boss");
+  const bossIntroOverlay = document.getElementById("boss-intro-overlay");
+  const bossBanner = document.getElementById("boss-banner");
+  const bossWarningTop = document.getElementById("boss-warning-top");
+  const bossWarningBottom = document.getElementById("boss-warning-bottom");
+  const bossWarningTopTrack = document.getElementById("boss-warning-top-track");
+  const bossWarningBottomTrack = document.getElementById("boss-warning-bottom-track");
+  const bossSmileLeft = document.getElementById("boss-smile-left");
+  const bossSmileRight = document.getElementById("boss-smile-right");
+  const bossTitleImg = document.getElementById("boss-title-img");
+  const bossSubtitle = document.getElementById("boss-subtitle");
   const btnExportSession = document.getElementById("btn-export-session");
   const btnImportSession = document.getElementById("btn-import-session");
   const importSessionFile = document.getElementById("import-session-file");
@@ -1688,6 +1699,8 @@
           });
         } else if (data.type === "omen-trigger") {
           triggerOmenEffect();
+        } else if (data.type === "boss-intro-trigger") {
+          triggerBossIntro();
         } else if (data.type === "session-restore") {
           applyRestoredSession(data.session);
         } else if (data.type === "log-import") {
@@ -1862,6 +1875,117 @@
     if (!state.isHost) return;
     triggerOmenEffect();
     broadcast({ type: "omen-trigger" });
+  });
+
+  // Boss Intro Sequence
+  let bossTimers = [];
+  let bossTypeInterval = null;
+
+  function populateWarningTracks() {
+    if (bossWarningTopTrack.childElementCount > 0) return;
+    const count = 24;
+    [bossWarningTopTrack, bossWarningBottomTrack].forEach((track) => {
+      for (let i = 0; i < count; i++) {
+        const img = document.createElement("img");
+        img.src = "assets/warning.png";
+        img.alt = "WARNING!";
+        track.appendChild(img);
+      }
+    });
+  }
+
+  function clearBossTimers() {
+    bossTimers.forEach((id) => clearTimeout(id));
+    bossTimers = [];
+    if (bossTypeInterval) {
+      clearInterval(bossTypeInterval);
+      bossTypeInterval = null;
+    }
+  }
+
+  function resetBossIntro() {
+    clearBossTimers();
+    bossIntroOverlay.classList.add("hidden");
+    bossIntroOverlay.classList.remove("is-visible", "is-fading-out");
+    bossBanner.classList.remove("is-visible");
+    bossWarningTop.classList.remove("is-visible");
+    bossWarningBottom.classList.remove("is-visible");
+    bossSmileLeft.classList.remove("is-visible", "is-spread");
+    bossSmileRight.classList.remove("is-visible", "is-spread");
+    bossTitleImg.classList.remove("is-visible");
+    bossSubtitle.textContent = "";
+  }
+
+  function triggerBossIntro() {
+    resetBossIntro();
+    populateWarningTracks();
+
+    // 1. 어두운 음영 배경 표시
+    bossIntroOverlay.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      bossIntroOverlay.classList.add("is-visible");
+      bossBanner.classList.add("is-visible");
+    });
+
+    // 2. 위/아래 WARNING 사인 페이드인 + 좌우 이동 유지
+    bossTimers.push(
+      setTimeout(() => {
+        bossWarningTop.classList.add("is-visible");
+        bossWarningBottom.classList.add("is-visible");
+      }, 500)
+    );
+
+    // 3. 두 스마일 이미지를 화면 가운데에 동시에 표시
+    bossTimers.push(
+      setTimeout(() => {
+        bossSmileLeft.classList.add("is-visible");
+        bossSmileRight.classList.add("is-visible");
+      }, 1150)
+    );
+
+    // 4. 스마일들이 양옆으로 이동하면서 가운데 타이틀 페이드인
+    bossTimers.push(
+      setTimeout(() => {
+        bossSmileLeft.classList.add("is-spread");
+        bossSmileRight.classList.add("is-spread");
+        bossTitleImg.classList.add("is-visible");
+      }, 1850)
+    );
+
+    // 5. 타이틀 아래 텍스트 타이핑 효과 (SCDream1, 흰색)
+    const fullText = "살아남은 자들만이 악몽을 극복하리라.";
+    bossTimers.push(
+      setTimeout(() => {
+        let idx = 0;
+        bossTypeInterval = setInterval(() => {
+          idx += 1;
+          bossSubtitle.textContent = fullText.slice(0, idx);
+          if (idx >= fullText.length) {
+            clearInterval(bossTypeInterval);
+            bossTypeInterval = null;
+
+            // 6. 완성 후 3초 뒤 모든 효과 페이드아웃 & 삭제 (WARNING은 페이드아웃 끝까지 이동 유지)
+            bossTimers.push(
+              setTimeout(() => {
+                bossIntroOverlay.classList.add("is-fading-out");
+                bossIntroOverlay.classList.remove("is-visible");
+                bossTimers.push(
+                  setTimeout(() => {
+                    resetBossIntro();
+                  }, 1250)
+                );
+              }, 3000)
+            );
+          }
+        }, 65);
+      }, 2600)
+    );
+  }
+
+  btnTriggerBoss.addEventListener("click", () => {
+    if (!state.isHost) return;
+    triggerBossIntro();
+    broadcast({ type: "boss-intro-trigger" });
   });
 
   // Full Session Export & Import (.json)
@@ -2213,6 +2337,7 @@
   function leaveRoom() {
     cleanupPeer();
     stopOmenEffect();
+    resetBossIntro();
     state.isHost = false;
     state.roomId = "";
     state.slots = [];

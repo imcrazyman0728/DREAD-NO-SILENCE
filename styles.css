@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "SCDream1";
+  src: url("assets/SCDream1.otf") format("opentype");
+  font-weight: 100;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg: #0b0d12;
   --surface: #141822;
@@ -1219,6 +1227,173 @@ input:focus {
   overflow: hidden;
   left: -9999px;
   top: -9999px;
+}
+
+/* Boss Intro Overlay */
+.boss-intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.72);
+  opacity: 0;
+  transition: opacity 0.55s ease;
+  pointer-events: none;
+}
+
+.boss-intro-overlay.is-visible {
+  opacity: 1;
+}
+
+.boss-intro-overlay.is-fading-out {
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+.boss-banner {
+  width: 100%;
+  height: clamp(240px, 34vw, 350px);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background-color: rgba(8, 8, 10, 0.92);
+  background-image: url("assets/boss-bg.png");
+  background-size: cover;
+  background-position: center;
+  background-blend-mode: multiply;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.9);
+  opacity: 0;
+  transition: opacity 0.55s ease;
+}
+
+.boss-banner.is-visible {
+  opacity: 1;
+}
+
+.boss-warning-strip {
+  width: 100%;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  flex-shrink: 0;
+  padding: 4px 0;
+}
+
+.boss-warning-strip.is-visible {
+  opacity: 1;
+}
+
+.boss-warning-track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  gap: 16px;
+  will-change: transform;
+}
+
+.boss-warning-track img {
+  height: clamp(20px, 3vw, 34px);
+  width: auto;
+  display: block;
+  flex-shrink: 0;
+}
+
+.boss-warning-top .boss-warning-track {
+  animation: bossWarnRight 18s linear infinite;
+}
+
+.boss-warning-bottom .boss-warning-track {
+  animation: bossWarnLeft 18s linear infinite;
+}
+
+@keyframes bossWarnRight {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes bossWarnLeft {
+  from {
+    transform: translateX(0%);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.boss-center-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 20px;
+}
+
+.boss-smile {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: clamp(88px, 14vw, 155px);
+  width: auto;
+  transform: translate(-50%, -50%) scale(0.85);
+  opacity: 0;
+  transition:
+    opacity 0.45s ease,
+    left 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.boss-smile.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.boss-smile-left.is-spread {
+  left: clamp(58px, 10vw, 150px);
+}
+
+.boss-smile-right.is-spread {
+  left: calc(100% - clamp(58px, 10vw, 150px));
+}
+
+.boss-title-group {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.boss-title-img {
+  height: clamp(80px, 13vw, 150px);
+  width: auto;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  pointer-events: none;
+}
+
+.boss-title-img.is-visible {
+  opacity: 1;
+}
+
+.boss-subtitle {
+  font-family: "SCDream1", "Pretendard", sans-serif;
+  color: #ffffff;
+  font-size: clamp(14px, 2vw, 24px);
+  letter-spacing: 0.04em;
+  min-height: 1.4em;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .chat-input-row {
