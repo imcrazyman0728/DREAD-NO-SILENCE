@@ -1880,6 +1880,16 @@
   // Boss Intro Sequence
   let bossTimers = [];
   let bossTypeInterval = null;
+  let bossAudioInstances = [];
+
+  function playBossSfx() {
+    try {
+      const audio = new Audio("assets/boss-sfx.mp3");
+      audio.volume = 0.85;
+      bossAudioInstances.push(audio);
+      audio.play().catch(() => {});
+    } catch {}
+  }
 
   function populateWarningTracks() {
     if (bossWarningTopTrack.childElementCount > 0) return;
@@ -1901,6 +1911,13 @@
       clearInterval(bossTypeInterval);
       bossTypeInterval = null;
     }
+    bossAudioInstances.forEach((audio) => {
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+      } catch {}
+    });
+    bossAudioInstances = [];
   }
 
   function resetBossIntro() {
@@ -1919,6 +1936,10 @@
   function triggerBossIntro() {
     resetBossIntro();
     populateWarningTracks();
+
+    // 효과음을 0.6초 간격으로 2번 재생
+    playBossSfx();
+    bossTimers.push(setTimeout(playBossSfx, 600));
 
     // 1. 어두운 음영 배경 표시
     bossIntroOverlay.classList.remove("hidden");
