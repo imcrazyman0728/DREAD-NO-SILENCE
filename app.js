@@ -64,6 +64,7 @@
   const btnBattleSkillMode = document.getElementById("btn-battle-skill-mode");
   const btnBattleAct = document.getElementById("btn-battle-act");
   const btnBattleGuard = document.getElementById("btn-battle-guard");
+  const btnBattleExtinguish = document.getElementById("btn-battle-extinguish");
   const btnBattleFlee = document.getElementById("btn-battle-flee");
   const btnBattleEndTurn = document.getElementById("btn-battle-end-turn");
   const battleSkillBox = document.getElementById("battle-skill-box");
@@ -72,6 +73,7 @@
   const btnExecBattleSkill = document.getElementById("btn-exec-battle-skill");
   const battleGmBar = document.getElementById("battle-gm-bar");
   const battleGmTarget = document.getElementById("battle-gm-target");
+  const battleGmDmgType = document.getElementById("battle-gm-dmg-type");
   const battleGmDmg = document.getElementById("battle-gm-dmg");
   const btnGmDealDmg = document.getElementById("btn-gm-deal-dmg");
   const btnGmCounter = document.getElementById("btn-gm-counter");
@@ -114,6 +116,7 @@
   const sheetPanelStats = document.getElementById("sheet-panel-stats");
   const sheetPanelPassives = document.getElementById("sheet-panel-passives");
   const sheetPanelSkills = document.getElementById("sheet-panel-skills");
+  const sheetPanelItems = document.getElementById("sheet-panel-items");
   const passiveAddForm = document.getElementById("passive-add-form");
   const passiveNameInput = document.getElementById("passive-name-input");
   const passiveDescInput = document.getElementById("passive-desc-input");
@@ -126,9 +129,25 @@
   const skillDiceStat = document.getElementById("skill-dice-stat");
   const skillCountdownMax = document.getElementById("skill-countdown-max");
   const skillPowerInput = document.getElementById("skill-power-input");
+  const skillDamageType = document.getElementById("skill-damage-type");
   const skillDescInput = document.getElementById("skill-desc-input");
   const btnAddSkill = document.getElementById("btn-add-skill");
   const skillListEl = document.getElementById("skill-list");
+  const itemAddForm = document.getElementById("item-add-form");
+  const weaponPresetRow = document.getElementById("weapon-preset-row");
+  const weaponPresetSelect = document.getElementById("weapon-preset-select");
+  const btnGiveWeaponPreset = document.getElementById("btn-give-weapon-preset");
+  const itemNameInput = document.getElementById("item-name-input");
+  const itemGrantType = document.getElementById("item-grant-type");
+  const itemSkillEffect = document.getElementById("item-skill-effect");
+  const itemSkillUse = document.getElementById("item-skill-use");
+  const itemSkillStat = document.getElementById("item-skill-stat");
+  const itemSkillCd = document.getElementById("item-skill-cd");
+  const itemSkillPower = document.getElementById("item-skill-power");
+  const itemSkillDmgType = document.getElementById("item-skill-dmg-type");
+  const itemDescInput = document.getElementById("item-desc-input");
+  const btnAddItem = document.getElementById("btn-add-item");
+  const itemListEl = document.getElementById("item-list");
   const sheetSectionInfo = document.getElementById("sheet-section-info");
   const sheetSectionStats = document.getElementById("sheet-section-stats");
   const sheetSectionSan = document.getElementById("sheet-section-san");
@@ -183,6 +202,7 @@
   const inspectBtnSheet = document.getElementById("inspect-btn-sheet");
   const inspectBtnPassives = document.getElementById("inspect-btn-passives");
   const inspectBtnSkills = document.getElementById("inspect-btn-skills");
+  const inspectBtnItems = document.getElementById("inspect-btn-items");
 
   const sessionLog = document.getElementById("session-log");
   const chatForm = document.getElementById("chat-form");
@@ -240,7 +260,245 @@
       bgm: { videoId: "", startSec: 0, endSec: 0 },
     },
     selectedBattleDiceId: null,
+    selectedBattleDiceIds: [],
     battleMuted: false,
+  };
+
+  const WEAPON_PRESETS = {
+    손도끼: {
+      name: "손도끼 [도끼]",
+      grantType: "skill",
+      weaponTag: "axe",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str",
+      diceCount: 1,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "slash",
+      returnDiceOnHit: true,
+      desc: "[도끼/참격] (세트된 값)만큼 물리 피해. [적중시] 세트한 주사위 반환.",
+    },
+    소방도끼: {
+      name: "소방도끼 [도끼]",
+      grantType: "skill",
+      weaponTag: "axe",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str",
+      diceCount: 2,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "slash",
+      severOn10Plus: true,
+      desc: "[도끼/참격] 힘 주사위 2개 합만큼 물리 피해. [적중시] 10+ 피해 시 부위 절단.",
+    },
+    전기톱: {
+      name: "전기톱 [도끼]",
+      grantType: "skill",
+      weaponTag: "axe",
+      effectType: "attack",
+      useType: "countdown",
+      diceStat: "str",
+      diceCount: 1,
+      countdownMax: 5,
+      countdownCur: 5,
+      power: 7,
+      fixedPowerOnly: true,
+      damageType: "slash",
+      applyStatusOnHit: "출혈 3",
+      desc: "[도끼/참격] 카운트다운(5): 물리 피해 7, 출혈 3 부여.",
+    },
+    대걸레: {
+      name: "대걸레 [창]",
+      grantType: "skill",
+      weaponTag: "spear",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str_wis",
+      diceCount: 1,
+      maxDiceValue: 4,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "pierce",
+      desc: "[창/관통] (무기 부적합) 4 이하 힘/지력 주사위 값만큼 물리 피해.",
+    },
+    "목제 창": {
+      name: "목제 창 [창]",
+      grantType: "skill",
+      weaponTag: "spear",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str_wis",
+      diceCount: 1,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "pierce",
+      desc: "[창/관통] 힘 또는 지력 주사위 값만큼 물리 피해.",
+    },
+    "쇠 꼬챙이": {
+      name: "쇠 꼬챙이 [창]",
+      grantType: "skill",
+      weaponTag: "spear",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str_wis",
+      diceCount: 1,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "pierce",
+      spearPierceOnThrow: true,
+      desc: "[창/관통] 힘/지력 주사위 값만큼 물리 피해. [투창] 적중 시 '꿰뚫림' 부여.",
+    },
+    "쇠 파이프": {
+      name: "쇠 파이프 [긴 둔기]",
+      grantType: "skill",
+      weaponTag: "long_blunt",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str",
+      diceCount: 1,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "blunt",
+      critMultiplier: 3,
+      desc: "[긴 둔기/타격/치명타×3] 힘 주사위 값만큼 물리 피해.",
+    },
+    "목제/철제 베트": {
+      name: "목제/철제 베트 [긴 둔기]",
+      grantType: "skill",
+      weaponTag: "long_blunt",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str",
+      diceCount: 2,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "blunt",
+      critMultiplier: 3,
+      bluntSmashOn10Plus: true,
+      desc: "[긴 둔기/타격/치명타×3] 힘 주사위 2개 합만큼 물리 피해. [적중시] 10+ 피해 시 박살.",
+    },
+    네일베트: {
+      name: "네일베트 [긴 둔기]",
+      grantType: "skill",
+      weaponTag: "long_blunt",
+      effectType: "attack",
+      useType: "countdown",
+      diceStat: "str",
+      diceCount: 1,
+      countdownMax: 8,
+      countdownCur: 8,
+      power: 12,
+      fixedPowerOnly: true,
+      damageType: "blunt",
+      critMultiplier: 3,
+      applyStatusesOnHit: ["출혈 2", "박살"],
+      desc: "[긴 둔기/타격/치명타×3] 카운트다운(8): 물리 피해 12, 출혈 2·박살 부여.",
+    },
+    "스크류 드라이버/식칼": {
+      name: "스크류 드라이버/식칼 [단검]",
+      grantType: "skill",
+      weaponTag: "dagger",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "agi",
+      diceCount: 1,
+      maxDiceValue: 3,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "pierce",
+      desc: "[단검/관통/은신 확정치명타] (무기 부적합) 3 이하 민첩 주사위 값만큼 물리 피해.",
+    },
+    "사냥용 나이프": {
+      name: "사냥용 나이프 [단검]",
+      grantType: "skill",
+      weaponTag: "dagger",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "agi",
+      diceCount: 1,
+      maxDiceValue: 3,
+      maxUsesPerTurn: 2,
+      bonusIfDiceValue3: 3,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "pierce",
+      desc: "[단검/관통/턴당 2회] 3 이하 민첩 주사위 값만큼 물리 피해. 3눈 사용 시 +3 추가 피해.",
+    },
+    손목검: {
+      name: "손목검 [단검]",
+      grantType: "skill",
+      weaponTag: "dagger",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "agi",
+      diceCount: 1,
+      maxDiceValue: 3,
+      maxUsesPerTurn: 2,
+      gainShieldEqualToDamage: true,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "pierce",
+      desc: "[단검/관통/턴당 2회] 3 이하 민첩 주사위 값만큼 물리 피해 및 동일 수치 방어도 획득.",
+    },
+    "우산/회칼": {
+      name: "우산/회칼 [도검]",
+      grantType: "skill",
+      weaponTag: "sword",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str",
+      diceCount: 1,
+      maxDiceValue: 3,
+      critBonus: 2,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "slash",
+      desc: "[도검/참격/치명타+10%] (무기 부적합) 3 이하 힘 주사위 값만큼 물리 피해.",
+    },
+    마체테: {
+      name: "마체테 [도검]",
+      grantType: "skill",
+      weaponTag: "sword",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str_and_agi",
+      diceCount: 2,
+      critBonus: 2,
+      macheteBleedFromAgi: true,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "slash",
+      desc: "[도검/참격/치명타+10%] 힘·민첩 주사위 1개씩 세트: [힘]만큼 물리 피해, [민첩]만큼 출혈 부여.",
+    },
+    "수련용 진검": {
+      name: "수련용 진검 [도검]",
+      grantType: "skill",
+      weaponTag: "sword",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str_and_agi",
+      diceCount: 2,
+      critBonus: 2,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "slash",
+      desc: "[도검/참격/치명타+10%] 힘·민첩 주사위 1개씩 세트: 두 주사위 합만큼 물리 피해.",
+    },
   };
 
   const ENEMY_EXP_TABLE = {
@@ -493,10 +751,14 @@
       imminentDeath: 0,
       infection: 0,
       statuses: "",
+      slashAcc: 0,
+      pierceAcc: 0,
+      bluntAcc: 0,
       enemyCategory: "보균체",
       ap: 2,
       passives: [],
       skills: [],
+      items: [],
     };
   }
 
@@ -911,6 +1173,7 @@
     selectInspectedTab("passives")
   );
   inspectBtnSkills.addEventListener("click", () => selectInspectedTab("skills"));
+  inspectBtnItems.addEventListener("click", () => selectInspectedTab("items"));
 
   function openMarkerContextMenu(marker, clientX, clientY) {
     state.contextMarkerId = marker.id;
@@ -1580,9 +1843,79 @@
     sheetSectionSan.classList.toggle("hidden", isParasite);
     sheetSectionEnemy.classList.toggle("hidden", !isEnemy);
 
+  function getEffectivePassives(sheet) {
+    const base = (sheet?.passives || []).map((p, idx) => ({
+      ...p,
+      _source: "direct",
+      _directIdx: idx,
+    }));
+    const fromItems = (sheet?.items || [])
+      .filter((it) => it.grantType === "passive")
+      .map((it) => ({
+        name: it.name,
+        desc: it.desc,
+        _source: "item",
+      }));
+    return [...base, ...fromItems];
+  }
+
+  function getEffectiveSkills(sheet) {
+    const base = (sheet?.skills || []).map((s, idx) => ({
+      ...s,
+      _source: "direct",
+      _directIdx: idx,
+    }));
+    const fromItems = (sheet?.items || [])
+      .map((it, idx) => ({ it, idx }))
+      .filter(({ it }) => it.grantType === "skill" && !it.unequipped)
+      .map(({ it, idx }) => ({
+        ...it,
+        effectType: it.effectType || "attack",
+        useType: it.useType || "set",
+        diceStat: it.diceStat || "str",
+        countdownMax: it.countdownMax || 0,
+        countdownCur: it.countdownCur ?? it.countdownMax ?? 0,
+        power: it.power || 0,
+        damageType: it.damageType || "none",
+        _source: "item",
+        _itemIdx: idx,
+      }));
+
+    // [창] 무기 장착 중이면 '투창' 스킬 자동 부여
+    const equippedSpear = (sheet?.items || [])
+      .map((it, idx) => ({ it, idx }))
+      .find(({ it }) => it.weaponTag === "spear" && !it.unequipped);
+    const spearThrowSkills = equippedSpear
+      ? [
+          {
+            name: "투창",
+            desc: `[창 장착중] ${equippedSpear.it.name} 장착 해제 후 (세트된 값) 피해 + 확정 치명타.${
+              equippedSpear.it.spearPierceOnThrow ? " 적중 시 '꿰뚫림' 부여." : ""
+            }`,
+            effectType: "attack",
+            useType: "set",
+            diceStat: "str_agi",
+            diceCount: 1,
+            power: 0,
+            damageType: "pierce",
+            forceCrit: true,
+            throwSpearItemIdx: equippedSpear.idx,
+            applyStatusOnHit: equippedSpear.it.spearPierceOnThrow
+              ? "꿰뚫림"
+              : "",
+            _source: "spear_throw",
+          },
+        ]
+      : [];
+
+    return [...base, ...fromItems, ...spearThrowSkills];
+  }
+
     sheetReadonlyBadge.classList.toggle("hidden", canEdit);
     passiveAddForm.classList.toggle("hidden", !canEdit);
     skillAddForm.classList.toggle("hidden", !canEdit);
+    itemAddForm.classList.toggle("hidden", !canEdit);
+    weaponPresetRow.classList.toggle("hidden", !canEdit);
 
     sheetInputs.forEach((inp) => {
       const field = inp.dataset.sheetField;
@@ -1592,8 +1925,14 @@
       }
     });
 
-    renderTraitList("passives", sheet.passives || [], passiveListEl, canEdit);
-    renderTraitList("skills", sheet.skills || [], skillListEl, canEdit);
+    renderTraitList(
+      "passives",
+      getEffectivePassives(sheet),
+      passiveListEl,
+      canEdit
+    );
+    renderTraitList("skills", getEffectiveSkills(sheet), skillListEl, canEdit);
+    renderItemList(sheet.items || [], itemListEl, canEdit);
     updateSheetTabUI();
   }
 
@@ -1605,10 +1944,11 @@
     sheetPanelStats.classList.toggle("hidden", tab !== "stats");
     sheetPanelPassives.classList.toggle("hidden", tab !== "passives");
     sheetPanelSkills.classList.toggle("hidden", tab !== "skills");
+    sheetPanelItems.classList.toggle("hidden", tab !== "items");
   }
 
   function setSheetTab(tab) {
-    state.activeSheetTab = ["stats", "passives", "skills"].includes(tab)
+    state.activeSheetTab = ["stats", "passives", "skills", "items"].includes(tab)
       ? tab
       : "stats";
     updateSheetTabUI();
@@ -1641,7 +1981,8 @@
       info.style.minWidth = "0";
       const nameDiv = document.createElement("div");
       nameDiv.className = "trait-item-name";
-      nameDiv.textContent = item.name;
+      nameDiv.textContent =
+        item._source === "item" ? `${item.name} [소지품]` : item.name;
       info.appendChild(nameDiv);
 
       if (kind === "skills" && (item.effectType || item.useType)) {
@@ -1664,6 +2005,15 @@
         if (Number(item.power) > 0) {
           tags.push(`고정치 +${item.power}`);
         }
+        const dmgMap = {
+          slash: "참격",
+          pierce: "관통",
+          blunt: "타격",
+          fire: "화염",
+        };
+        if (item.damageType && dmgMap[item.damageType]) {
+          tags.push(dmgMap[item.damageType]);
+        }
         tags.forEach((t) => {
           const sp = document.createElement("span");
           sp.className = "unit-mini-badge";
@@ -1679,18 +2029,227 @@
       info.appendChild(descDiv);
       li.appendChild(info);
 
-      if (canEdit) {
+      if (canEdit && item._source !== "item") {
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "btn btn-danger kick-btn";
         delBtn.textContent = "삭제";
-        delBtn.addEventListener("click", () => removeTrait(kind, idx));
+        delBtn.addEventListener("click", () =>
+          removeTrait(kind, item._directIdx ?? idx)
+        );
         li.appendChild(delBtn);
       }
 
       listEl.appendChild(li);
     });
   }
+
+  function renderItemList(items, listEl, canEdit) {
+    listEl.innerHTML = "";
+    if (!Array.isArray(items) || items.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "trait-empty";
+      empty.textContent = "보유 중인 소지품이 없습니다.";
+      listEl.appendChild(empty);
+      return;
+    }
+
+    const grantMap = {
+      none: "일반 소지품",
+      passive: "패시브 부여",
+      skill: "스킬 부여",
+    };
+
+    items.forEach((item, idx) => {
+      const li = document.createElement("li");
+      li.className = "trait-item";
+
+      const info = document.createElement("div");
+      info.style.minWidth = "0";
+      const nameDiv = document.createElement("div");
+      nameDiv.className = "trait-item-name";
+      nameDiv.textContent = item.name;
+      info.appendChild(nameDiv);
+
+      const meta = document.createElement("div");
+      meta.className = "skill-meta-tags";
+      const tag = document.createElement("span");
+      tag.className = "unit-mini-badge";
+      tag.textContent = grantMap[item.grantType] || "일반 소지품";
+      meta.appendChild(tag);
+      if (item.unequipped) {
+        const unq = document.createElement("span");
+        unq.className = "unit-mini-badge is-danger";
+        unq.textContent = "장착 해제됨";
+        meta.appendChild(unq);
+      }
+      info.appendChild(meta);
+
+      const descDiv = document.createElement("div");
+      descDiv.className = "trait-item-desc";
+      descDiv.textContent = item.desc || "-";
+      info.appendChild(descDiv);
+      li.appendChild(info);
+
+      if (canEdit) {
+        const btnWrap = document.createElement("div");
+        btnWrap.style.display = "flex";
+        btnWrap.style.gap = "4px";
+        if (item.unequipped) {
+          const eqBtn = document.createElement("button");
+          eqBtn.type = "button";
+          eqBtn.className = "btn btn-outline kick-btn";
+          eqBtn.textContent = "회수/장착";
+          eqBtn.addEventListener("click", () => toggleEquipItem(idx));
+          btnWrap.appendChild(eqBtn);
+        }
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-danger kick-btn";
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", () => removeItem(idx));
+        btnWrap.appendChild(delBtn);
+        li.appendChild(btnWrap);
+      }
+
+      listEl.appendChild(li);
+    });
+  }
+
+  function updateItemSkillFormVisibility() {
+    const isSkill = itemGrantType.value === "skill";
+    const isCd = isSkill && itemSkillUse.value === "countdown";
+    const isInstant = isSkill && itemSkillUse.value === "instant";
+    itemSkillEffect.classList.toggle("hidden", !isSkill);
+    itemSkillUse.classList.toggle("hidden", !isSkill);
+    itemSkillPower.classList.toggle("hidden", !isSkill);
+    itemSkillDmgType.classList.toggle("hidden", !isSkill);
+    itemSkillStat.classList.toggle("hidden", !isSkill || isInstant);
+    itemSkillCd.classList.toggle("hidden", !isCd);
+  }
+
+  itemGrantType.addEventListener("change", updateItemSkillFormVisibility);
+  itemSkillUse.addEventListener("change", updateItemSkillFormVisibility);
+
+  function addItem() {
+    if (!state.isHost) return;
+    const name = itemNameInput.value.trim();
+    const desc = itemDescInput.value.trim();
+    if (!name) return;
+
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const items = Array.isArray(currentSheet.items)
+      ? [...currentSheet.items]
+      : [];
+
+    const grantType = itemGrantType.value || "none";
+    const entry = { name, desc, grantType };
+    if (grantType === "skill") {
+      const useType = itemSkillUse.value || "set";
+      const cdMax = Math.max(1, Number(itemSkillCd.value) || 6);
+      entry.effectType = itemSkillEffect.value || "attack";
+      entry.useType = useType;
+      entry.diceStat = useType === "instant" ? "any" : itemSkillStat.value || "str";
+      entry.countdownMax = useType === "countdown" ? cdMax : 0;
+      entry.countdownCur = useType === "countdown" ? cdMax : 0;
+      entry.power = Math.max(0, Number(itemSkillPower.value) || 0);
+      entry.damageType = itemSkillDmgType.value || "none";
+    }
+
+    items.push(entry);
+    if (target.marker) {
+      target.marker.enemySheet = { ...currentSheet, items };
+      syncMapToAll();
+      renderCharacterSheet();
+    } else {
+      target.entity.sheet = { ...currentSheet, items };
+      syncRosterToAll();
+    }
+
+    itemNameInput.value = "";
+    itemDescInput.value = "";
+  }
+
+  function removeItem(index) {
+    if (!state.isHost) return;
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const items = (currentSheet.items || []).filter((_, i) => i !== index);
+
+    if (target.marker) {
+      target.marker.enemySheet = { ...currentSheet, items };
+      syncMapToAll();
+      renderCharacterSheet();
+    } else {
+      target.entity.sheet = { ...currentSheet, items };
+      syncRosterToAll();
+    }
+  }
+
+  btnAddItem.addEventListener("click", addItem);
+
+  function toggleEquipItem(index) {
+    if (!state.isHost) return;
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const items = Array.isArray(currentSheet.items)
+      ? [...currentSheet.items]
+      : [];
+    if (!items[index]) return;
+    items[index] = {
+      ...items[index],
+      unequipped: !items[index].unequipped,
+    };
+    if (target.marker) {
+      target.marker.enemySheet = { ...currentSheet, items };
+      syncMapToAll();
+      renderCharacterSheet();
+    } else {
+      target.entity.sheet = { ...currentSheet, items };
+      syncRosterToAll();
+    }
+  }
+
+  btnGiveWeaponPreset.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const preset = WEAPON_PRESETS[weaponPresetSelect.value];
+    if (!preset) return;
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const items = Array.isArray(currentSheet.items)
+      ? [...currentSheet.items, { ...preset }]
+      : [{ ...preset }];
+
+    if (target.marker) {
+      target.marker.enemySheet = { ...currentSheet, items };
+      syncMapToAll();
+      renderCharacterSheet();
+    } else {
+      target.entity.sheet = { ...currentSheet, items };
+      syncRosterToAll();
+    }
+    const targetName = target.marker ? target.marker.name : target.entity.name;
+    hostLogAndBroadcast(`🗡 ${targetName}에게 [${preset.name}]을(를) 지급했습니다.`);
+  });
 
   function addTrait(kind, nameInput, descInput) {
     if (!state.isHost) return;
@@ -1721,6 +2280,7 @@
         countdownMax: useType === "countdown" ? cdMax : 0,
         countdownCur: useType === "countdown" ? cdMax : 0,
         power: Math.max(0, Number(skillPowerInput.value) || 0),
+        damageType: skillDamageType.value || "none",
       });
     } else {
       list.push({ name, desc });
@@ -2953,8 +3513,61 @@
     return Number(sheet.hp) <= 0 || Number(sheet.infection) >= 3 || Boolean(uState?.retreated);
   }
 
+  // === Status Effect Helpers ===
+  function parseStatuses(str) {
+    return String(str || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((token) => {
+        const m = token.match(/^(.+?)\s+(\d+)$/);
+        if (m) {
+          return { name: m[1].trim(), value: Number(m[2]), hasValue: true };
+        }
+        return { name: token, value: 1, hasValue: false };
+      });
+  }
+
+  function formatStatuses(list) {
+    return list
+      .filter((s) => s.value > 0)
+      .map((s) => (s.hasValue ? `${s.name} ${s.value}` : s.name))
+      .join(", ");
+  }
+
+  function getStatusValue(sheet, statusName) {
+    return parseStatuses(sheet?.statuses)
+      .filter((s) => s.name === statusName)
+      .reduce((acc, s) => acc + s.value, 0);
+  }
+
+  function setStatusValue(sheet, statusName, newValue, hasValue = true) {
+    const list = parseStatuses(sheet?.statuses).filter(
+      (s) => s.name !== statusName
+    );
+    if (newValue > 0) {
+      list.push({ name: statusName, value: Math.trunc(newValue), hasValue });
+    }
+    sheet.statuses = formatStatuses(list);
+  }
+
+  function addStatusValue(sheet, statusName, delta, hasValue = true) {
+    const cur = getStatusValue(sheet, statusName);
+    setStatusValue(sheet, statusName, cur + delta, hasValue);
+  }
+
+  function isParasiteUnit(key, sheet) {
+    const entry = getSheetEntryByKey(key);
+    return (
+      entry?.kind === "enemy-parasite" ||
+      sheet?.enemyCategory === "보균체" ||
+      sheet?.enemyCategory === "감염체"
+    );
+  }
+
   function rollD6PoolForAlly(key) {
     const sheet = getUnitSheet(key);
+    const pierce = getStatusValue(sheet, "꿰뚫림");
     const counts = {
       str: Math.max(0, Math.floor((Number(sheet.str) || 0) / 5)),
       wis: Math.max(0, Math.floor((Number(sheet.wis) || 0) / 5)),
@@ -2963,10 +3576,11 @@
     const pool = [];
     ["str", "wis", "agi"].forEach((stat) => {
       for (let i = 0; i < counts[stat]; i++) {
+        const raw = Math.floor(Math.random() * 6) + 1;
         pool.push({
           id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           stat,
-          value: Math.floor(Math.random() * 6) + 1,
+          value: Math.max(1, raw - pierce),
         });
       }
     });
@@ -2975,13 +3589,16 @@
 
   function rollD6PoolForEnemy(key) {
     const sheet = getUnitSheet(key);
-    const ap = Math.max(1, Number(sheet.ap) || 2);
+    const sever = getStatusValue(sheet, "절단");
+    const pierce = getStatusValue(sheet, "꿰뚫림");
+    const ap = Math.max(0, (Number(sheet.ap) || 2) - sever);
     const pool = [];
     for (let i = 0; i < ap; i++) {
+      const raw = Math.floor(Math.random() * 6) + 1;
       pool.push({
         id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         stat: "any",
-        value: Math.floor(Math.random() * 6) + 1,
+        value: Math.max(1, raw - pierce),
       });
     }
     return pool;
@@ -3013,6 +3630,7 @@
           ...(state.battle.unitStates[key] || {}),
           dicePool: pool,
           usedSkills: [],
+          skillUseCounts: {},
           guarding: false,
           actionsUsed: 0,
         };
@@ -3032,6 +3650,7 @@
           ...prevState,
           dicePool: pool,
           usedSkills: [],
+          skillUseCounts: {},
           guarding: false,
           actionsUsed: 0,
           turnsElapsed: nextTurns,
@@ -3061,8 +3680,43 @@
     const activeKey = state.battle.turnOrder[0];
     if (activeKey) {
       hostLogAndBroadcast(`▶ ${getUnitDisplayName(activeKey)}의 차례입니다.`);
+      processTurnStartStatuses(activeKey);
     }
     syncBattleStateToAll();
+  }
+
+  function applyStatusTickDamage(targetKey, amount, statusLabel) {
+    const dmg = Math.max(0, Math.trunc(amount));
+    if (dmg <= 0) return;
+    const sheet = { ...getUnitSheet(targetKey) };
+    const name = getUnitDisplayName(targetKey);
+    const shield = Math.max(0, Number(sheet.shield) || 0);
+    const absorbed = Math.min(shield, dmg);
+    const rem = dmg - absorbed;
+    sheet.shield = shield - absorbed;
+    sheet.hp = Math.max(0, (Number(sheet.hp) || 0) - rem);
+    saveUnitSheet(targetKey, sheet);
+    hostLogAndBroadcast(
+      `🔥 [${statusLabel}] ${name}에게 ${dmg} 피해${absorbed > 0 ? ` (방어도 ${absorbed} 흡수)` : ""} → 남은 체력 ${sheet.hp}/${sheet.maxHp}`
+    );
+  }
+
+  function processTurnStartStatuses(key) {
+    if (!key) return;
+    const sheet = { ...getUnitSheet(key) };
+    const burnVal = getStatusValue(sheet, "발화");
+    if (burnVal > 0) {
+      applyStatusTickDamage(key, burnVal, "발화");
+      const updated = { ...getUnitSheet(key) };
+      const nextBurn = Math.floor(burnVal / 2);
+      setStatusValue(updated, "발화", nextBurn, true);
+      saveUnitSheet(key, updated);
+      hostLogAndBroadcast(
+        `🔥 ${getUnitDisplayName(key)}의 [발화] 수치가 절반으로 감소했습니다. (${burnVal} → ${nextBurn})`
+      );
+      syncRosterToAll();
+      syncMapToAll();
+    }
   }
 
   function advanceBattleTurn() {
@@ -3088,16 +3742,60 @@
     state.battle.turnIndex = nextIdx;
     const activeKey = state.battle.turnOrder[nextIdx];
     hostLogAndBroadcast(`▶ ${getUnitDisplayName(activeKey)}의 차례입니다.`);
+    processTurnStartStatuses(activeKey);
     syncBattleStateToAll();
   }
 
-  function applyDamageToUnit(targetKey, rawDamage, attackerKey = "") {
-    if (!state.isHost) return;
-    const dmg = Math.max(0, Math.trunc(Number(rawDamage) || 0));
-    if (dmg <= 0) return;
+  function applyDamageToUnit(
+    targetKey,
+    rawDamage,
+    attackerKey = "",
+    damageType = "none",
+    options = {}
+  ) {
+    if (!state.isHost) return 0;
+    let baseDmg = Math.max(0, Math.trunc(Number(rawDamage) || 0));
+    if (baseDmg <= 0) return 0;
+
+    const preSheet = getUnitSheet(targetKey);
+    const smashCount = getStatusValue(preSheet, "박살");
+    if (smashCount > 0) {
+      baseDmg += smashCount;
+    }
+
+    const adaptVal = isParasiteUnit(targetKey, preSheet)
+      ? getStatusValue(preSheet, "적응")
+      : 0;
+    if (adaptVal > 0) {
+      baseDmg += adaptVal;
+      hostLogAndBroadcast(
+        `🧬 [적응 ${adaptVal}] ${getUnitDisplayName(targetKey)} 추가 피해 +${adaptVal}!`
+      );
+    }
+
+    const critRoll = options.forceCrit ? 1 : Math.floor(Math.random() * 20) + 1;
+    const critThreshold = 2 + (Number(options.critBonus) || 0);
+    const isCrit = Boolean(options.forceCrit) || critRoll <= critThreshold;
+    const critMult = Number(options.critMultiplier) || 2;
+    const dmg = isCrit ? baseDmg * critMult : baseDmg;
+    if (isCrit) {
+      hostLogAndBroadcast(
+        `💥 ${options.forceCrit ? "확정 크리티컬!" : `크리티컬! (d20 = ${critRoll})`} 피해량 ×${critMult} 적용! (${baseDmg} → ${dmg})`
+      );
+    } else {
+      hostLogAndBroadcast(`🎯 치명타 판정 d20 = ${critRoll} (일반 피해 ${dmg})`);
+    }
 
     const sheet = { ...getUnitSheet(targetKey) };
     const name = getUnitDisplayName(targetKey);
+    if (adaptVal > 0) {
+      const nextAdapt = Math.max(0, adaptVal - dmg);
+      setStatusValue(sheet, "적응", nextAdapt, true);
+      hostLogAndBroadcast(
+        `🧬 ${name}의 [적응] 수치 소모 (${adaptVal} → ${nextAdapt})`
+      );
+    }
+
     const shield = Math.max(0, Number(sheet.shield) || 0);
     const absorbed = Math.min(shield, dmg);
     const rem = dmg - absorbed;
@@ -3144,39 +3842,103 @@
       hostLogAndBroadcast(
         `${name}에게 ${dmg} 피해${absorbed > 0 ? ` (방어도 ${absorbed} 흡수)` : ""} → 남은 체력 ${sheet.hp}/${sheet.maxHp}`
       );
-      if (prevHp > 0 && sheet.hp <= 0) {
-        hostLogAndBroadcast(`✦ ${name} 처치!`);
-        const hasUnstable = (sheet.passives || []).some(
-          (p) => p.name === "불안정 동화"
-        );
-        if (hasUnstable) {
-          let failed = false;
-          if (attackerKey && attackerKey.startsWith("player:")) {
-            const attackerSheet = getUnitSheet(attackerKey);
-            const strBonus = Math.floor((Number(attackerSheet.str) || 0) / 5);
-            const roll = Math.floor(Math.random() * 20) + 1;
-            const total = roll + strBonus;
-            failed = total < 12;
+    }
+
+    // 무기 속성 누적 및 상태이상 부여 (참격→절단, 관통→꿰뚫림, 타격→박살, 화염→발화)
+    let triggeredSever = false;
+    if (damageType === "slash") {
+      sheet.slashAcc = (Number(sheet.slashAcc) || 0) + dmg;
+      while (sheet.slashAcc >= 20) {
+        sheet.slashAcc -= 20;
+        addStatusValue(sheet, "절단", 1, false);
+        triggeredSever = true;
+        hostLogAndBroadcast(`🩸 ${name} 참격 누적 20 달성 → [절단] 부여!`);
+      }
+    } else if (damageType === "pierce") {
+      sheet.pierceAcc = (Number(sheet.pierceAcc) || 0) + dmg;
+      while (sheet.pierceAcc >= 20) {
+        sheet.pierceAcc -= 20;
+        addStatusValue(sheet, "꿰뚫림", 1, false);
+        hostLogAndBroadcast(`🩸 ${name} 관통 누적 20 달성 → [꿰뚫림] 부여!`);
+      }
+    } else if (damageType === "blunt") {
+      sheet.bluntAcc = (Number(sheet.bluntAcc) || 0) + dmg;
+      while (sheet.bluntAcc >= 20) {
+        sheet.bluntAcc -= 20;
+        addStatusValue(sheet, "박살", 1, false);
+        hostLogAndBroadcast(`💥 ${name} 타격 누적 20 달성 → [박살] 부여!`);
+      }
+    } else if (damageType === "fire") {
+      addStatusValue(sheet, "발화", Math.max(1, dmg), true);
+      hostLogAndBroadcast(
+        `🔥 ${name}에게 [발화 ${getStatusValue(sheet, "발화")}] 부여!`
+      );
+    }
+
+    if (options.severOn10Plus && dmg >= 10) {
+      addStatusValue(sheet, "절단", 1, false);
+      triggeredSever = true;
+      hostLogAndBroadcast(`🪓 10 이상 피해 적중 → ${name} 부위 [절단] 부여!`);
+    }
+    if (options.bluntSmashOn10Plus && dmg >= 10) {
+      addStatusValue(sheet, "박살", 1, false);
+      hostLogAndBroadcast(`🔨 10 이상 피해 적중 → ${name} 부위 [박살] 부여!`);
+    }
+
+    // [도끼] 특성: 대상의 부위를 절단시킬 때마다 추가 물리 피해 3
+    if (options.weaponTag === "axe" && triggeredSever && sheet.hp > 0) {
+      sheet.hp = Math.max(0, sheet.hp - 3);
+      hostLogAndBroadcast(
+        `🪓 [도끼 특성] 부위 절단 추가 물리 피해 3! → ${name} 남은 체력 ${sheet.hp}/${sheet.maxHp}`
+      );
+    }
+
+    // 보균체는 절단 / 꿰뚫림 / 박살 부여 시 즉시 사망
+    if (
+      !isPlayerUnit &&
+      sheet.enemyCategory === "보균체" &&
+      (getStatusValue(sheet, "절단") > 0 ||
+        getStatusValue(sheet, "꿰뚫림") > 0 ||
+        getStatusValue(sheet, "박살") > 0)
+    ) {
+      sheet.hp = 0;
+      hostLogAndBroadcast(
+        `☠ 보균체 ${name}에게 절단/꿰뚫림/박살이 부여되어 즉시 사망했습니다!`
+      );
+    }
+
+    if (!isPlayerUnit && prevHp > 0 && sheet.hp <= 0) {
+      hostLogAndBroadcast(`✦ ${name} 처치!`);
+      const hasUnstable = (sheet.passives || []).some(
+        (p) => p.name === "불안정 동화"
+      );
+      if (hasUnstable) {
+        let failed = false;
+        if (attackerKey && attackerKey.startsWith("player:")) {
+          const attackerSheet = getUnitSheet(attackerKey);
+          const strBonus = Math.floor((Number(attackerSheet.str) || 0) / 5);
+          const roll = Math.floor(Math.random() * 20) + 1;
+          const total = roll + strBonus;
+          failed = total < 12;
+          hostLogAndBroadcast(
+            `🎲 [불안정 동화] ${getUnitDisplayName(attackerKey)} 힘 판정 d20(${roll}) + 보정(${strBonus}) = ${total} → ${
+              failed ? "실패!" : "성공!"
+            }`
+          );
+        } else {
+          failed = true;
+        }
+        if (failed) {
+          const targetEntry = getSheetEntryByKey(targetKey);
+          const sx = targetEntry?.marker?.x ?? 50;
+          const sy = targetEntry?.marker?.y ?? 50;
+          const spawned = createEnemyPresetMarker("걷는 머리", sx, sy);
+          if (spawned) {
+            const spawnedKey = `enemy:${spawned.id}`;
+            state.battle.enemies.push(spawnedKey);
             hostLogAndBroadcast(
-              `🎲 [불안정 동화] ${getUnitDisplayName(attackerKey)} 힘 판정 d20(${roll}) + 보정(${strBonus}) = ${total} → ${
-                failed ? "실패!" : "성공!"
-              }`
+              `⚠ [불안정 동화] '${spawned.name}' 1체가 소환되었습니다!`
             );
-          } else {
-            failed = true;
-          }
-          if (failed) {
-            const targetEntry = getSheetEntryByKey(targetKey);
-            const sx = targetEntry?.marker?.x ?? 50;
-            const sy = targetEntry?.marker?.y ?? 50;
-            const spawned = createEnemyPresetMarker("걷는 머리", sx, sy);
-            if (spawned) {
-              const spawnedKey = `enemy:${spawned.id}`;
-              state.battle.enemies.push(spawnedKey);
-              hostLogAndBroadcast(
-                `⚠ [불안정 동화] '${spawned.name}' 1체가 소환되었습니다!`
-              );
-            }
           }
         }
       }
@@ -3186,6 +3948,7 @@
     syncRosterToAll();
     syncMapToAll();
     syncBattleStateToAll();
+    return dmg;
   }
 
   function awardExpAndCheckLevelUp(slot, gainedExp) {
@@ -3211,20 +3974,56 @@
     });
   }
 
-  function executeUnitSkill(actorKey, skillIndex, diceId, targetKey, isCounter = false) {
+  function isDiceStatMatch(skillStat, diceStat) {
+    if (!skillStat || skillStat === "any" || diceStat === "any") return true;
+    if (skillStat === "str_wis") return diceStat === "str" || diceStat === "wis";
+    if (skillStat === "str_agi" || skillStat === "str_and_agi") {
+      return diceStat === "str" || diceStat === "agi";
+    }
+    return skillStat === diceStat;
+  }
+
+  function applyExtraStatusesToTarget(targetKey, skill) {
+    const list = [];
+    if (skill.applyStatusOnHit) list.push(skill.applyStatusOnHit);
+    if (Array.isArray(skill.applyStatusesOnHit)) {
+      list.push(...skill.applyStatusesOnHit);
+    }
+    if (list.length === 0) return;
+
+    const tSheet = { ...getUnitSheet(targetKey) };
+    list.forEach((st) => {
+      const m = st.match(/^(.+?)\s+(\d+)$/);
+      if (m) {
+        addStatusValue(tSheet, m[1].trim(), Number(m[2]), true);
+      } else {
+        addStatusValue(tSheet, st, 1, false);
+      }
+      hostLogAndBroadcast(
+        `🩸 ${getUnitDisplayName(targetKey)}에게 [${st}] 부여!`
+      );
+    });
+    saveUnitSheet(targetKey, tSheet);
+  }
+
+  function executeUnitSkill(actorKey, skillIndex, diceIdsInput, targetKey, isCounter = false) {
     if (!state.isHost) return;
     const sheet = { ...getUnitSheet(actorKey) };
-    const skills = Array.isArray(sheet.skills) ? [...sheet.skills] : [];
+    const skills = getEffectiveSkills(sheet);
     const skill = skills[skillIndex];
     if (!skill) return;
 
     const uState = state.battle.unitStates[actorKey] || {
       dicePool: [],
       usedSkills: [],
+      skillUseCounts: {},
       actionsUsed: 0,
     };
+    if (!uState.skillUseCounts) uState.skillUseCounts = {};
 
-    if (!isCounter && uState.usedSkills.includes(skillIndex)) {
+    const maxUses = Number(skill.maxUsesPerTurn) || 1;
+    const curUses = Number(uState.skillUseCounts[skillIndex] || 0);
+    if (!isCounter && (curUses >= maxUses || (maxUses === 1 && uState.usedSkills.includes(skillIndex)))) {
       return;
     }
 
@@ -3237,32 +4036,71 @@
     const effectType = skill.effectType || "attack";
     const power = Number(skill.power) || 0;
     const actorName = getUnitDisplayName(actorKey);
+    const needDiceCount = useType === "instant" ? 0 : Number(skill.diceCount) || 1;
+    const reqIds = Array.isArray(diceIdsInput)
+      ? diceIdsInput.filter(Boolean)
+      : diceIdsInput
+      ? [diceIdsInput]
+      : [];
 
     let usedDiceVal = 0;
-    if (useType !== "instant") {
-      const diceIdx = (uState.dicePool || []).findIndex((d) => d.id === diceId);
-      if (diceIdx === -1) return;
-      const dice = uState.dicePool[diceIdx];
-      if (
-        skill.diceStat &&
-        skill.diceStat !== "any" &&
-        dice.stat !== "any" &&
-        dice.stat !== skill.diceStat
-      ) {
-        return;
-      }
-      if (
-        Number(skill.maxDiceValue) > 0 &&
-        dice.value > Number(skill.maxDiceValue)
-      ) {
+    let consumedDiceObjs = [];
+    if (needDiceCount > 0) {
+      if (reqIds.length < needDiceCount) {
         hostLogAndBroadcast(
-          `✖ [${skill.name}]에는 ${skill.maxDiceValue} 이하의 주사위만 세트할 수 있습니다. (선택된 눈: ${dice.value})`
+          `✖ [${skill.name}] 사용에는 주사위 ${needDiceCount}개를 선택해야 합니다.`
         );
         return;
       }
-      usedDiceVal = dice.value;
-      uState.dicePool.splice(diceIdx, 1);
+      const chosenIds = reqIds.slice(0, needDiceCount);
+      const poolCopy = [...(uState.dicePool || [])];
+      for (const id of chosenIds) {
+        const idx = poolCopy.findIndex((d) => d.id === id);
+        if (idx === -1) return;
+        const die = poolCopy[idx];
+        if (!isDiceStatMatch(skill.diceStat, die.stat)) {
+          hostLogAndBroadcast(`✖ [${skill.name}]의 요구 스탯과 맞지 않는 주사위입니다.`);
+          return;
+        }
+        if (
+          Number(skill.maxDiceValue) > 0 &&
+          die.value > Number(skill.maxDiceValue)
+        ) {
+          hostLogAndBroadcast(
+            `✖ [${skill.name}]에는 ${skill.maxDiceValue} 이하의 주사위만 세트할 수 있습니다. (선택된 눈: ${die.value})`
+          );
+          return;
+        }
+        consumedDiceObjs.push(die);
+        poolCopy.splice(idx, 1);
+      }
+      usedDiceVal = consumedDiceObjs.reduce((sum, d) => sum + d.value, 0);
+      if (skill.diceStat === "str_and_agi") {
+        const hasStr = consumedDiceObjs.some((d) => d.stat === "str");
+        const hasAgi = consumedDiceObjs.some((d) => d.stat === "agi");
+        if (!hasStr || !hasAgi) {
+          hostLogAndBroadcast(
+            `✖ [${skill.name}] 사용에는 힘 주사위 1개와 민첩 주사위 1개를 각각 선택해야 합니다.`
+          );
+          return;
+        }
+      }
+      uState.dicePool = poolCopy;
     }
+
+    const stealthForceCrit =
+      Boolean(uState.stealth) &&
+      skill.weaponTag === "dagger" &&
+      effectType === "attack";
+
+    const dmgOptions = {
+      forceCrit: Boolean(skill.forceCrit) || stealthForceCrit,
+      critMultiplier: Number(skill.critMultiplier) || 2,
+      critBonus: Number(skill.critBonus) || 0,
+      weaponTag: skill.weaponTag || "",
+      severOn10Plus: Boolean(skill.severOn10Plus),
+      bluntSmashOn10Plus: Boolean(skill.bluntSmashOn10Plus),
+    };
 
     if (useType === "countdown") {
       const maxCd = Math.max(1, Number(skill.countdownMax) || 8);
@@ -3278,18 +4116,14 @@
           hostLogAndBroadcast(`💨 ${actorName}이(가) 전장에서 퇴각했습니다!`);
         } else if (effectType === "attack" && targetKey) {
           const dmg = skill.fixedPowerOnly ? power : usedDiceVal + power;
-          applyDamageToUnit(targetKey, dmg, actorKey);
-          if (skill.applyStatusOnHit) {
-            const tSheet = { ...getUnitSheet(targetKey) };
-            const curSt = String(tSheet.statuses || "").trim();
-            tSheet.statuses = curSt
-              ? `${curSt}, ${skill.applyStatusOnHit}`
-              : skill.applyStatusOnHit;
-            saveUnitSheet(targetKey, tSheet);
-            hostLogAndBroadcast(
-              `🩸 ${getUnitDisplayName(targetKey)}에게 [${skill.applyStatusOnHit}] 부여!`
-            );
-          }
+          applyDamageToUnit(
+            targetKey,
+            dmg,
+            actorKey,
+            skill.damageType || "none",
+            dmgOptions
+          );
+          applyExtraStatusesToTarget(targetKey, skill);
         } else if (effectType === "skill" && power > 0) {
           sheet.shield = (Number(sheet.shield) || 0) + power;
           saveUnitSheet(actorKey, sheet);
@@ -3301,18 +4135,72 @@
           `⏳ ${actorName} [${skill.name}]에 주사위(${usedDiceVal}) 투입 → 남은 카운트다운: ${nextCd}`
         );
       }
-      skills[skillIndex] = skill;
-      sheet.skills = skills;
+      if (skill._source === "item" && Number.isInteger(skill._itemIdx)) {
+        const items = Array.isArray(sheet.items) ? [...sheet.items] : [];
+        if (items[skill._itemIdx]) {
+          items[skill._itemIdx] = {
+            ...items[skill._itemIdx],
+            countdownCur: skill.countdownCur,
+          };
+          sheet.items = items;
+        }
+      } else if (Number.isInteger(skill._directIdx)) {
+        const directSkills = Array.isArray(sheet.skills) ? [...sheet.skills] : [];
+        directSkills[skill._directIdx] = {
+          ...directSkills[skill._directIdx],
+          countdownCur: skill.countdownCur,
+        };
+        sheet.skills = directSkills;
+      }
       saveUnitSheet(actorKey, sheet);
     } else {
-      if (!isCounter) uState.usedSkills.push(skillIndex);
+      if (!isCounter) {
+        uState.skillUseCounts[skillIndex] =
+          (uState.skillUseCounts[skillIndex] || 0) + 1;
+        if (uState.skillUseCounts[skillIndex] >= maxUses) {
+          uState.usedSkills.push(skillIndex);
+        }
+      }
       if (actorKey.startsWith("enemy:")) {
         uState.actionsUsed = (uState.actionsUsed || 0) + 1;
       }
-      const totalPower = (useType === "set" ? usedDiceVal : 0) + power;
+      let totalPower = (useType === "set" ? usedDiceVal : 0) + power;
+      let bleedFromAgi = 0;
+      if (skill.macheteBleedFromAgi && consumedDiceObjs.length >= 2) {
+        const strDie = consumedDiceObjs.find((d) => d.stat === "str");
+        const agiDie = consumedDiceObjs.find((d) => d.stat === "agi");
+        totalPower = (strDie ? strDie.value : 0) + power;
+        bleedFromAgi = agiDie ? agiDie.value : 0;
+      }
+      if (
+        Number(skill.bonusIfDiceValue3) > 0 &&
+        consumedDiceObjs.some((d) => d.value === 3)
+      ) {
+        totalPower += Number(skill.bonusIfDiceValue3);
+        hostLogAndBroadcast(
+          `✨ [${skill.name}] 3눈 보너스! 추가 피해 +${skill.bonusIfDiceValue3}`
+        );
+      }
       hostLogAndBroadcast(
-        `⚔ ${actorName}의 [${skill.name}] 발동!${useType === "set" ? ` (주사위 ${usedDiceVal})` : ""}${skill.desc ? ` — ${skill.desc}` : ""}`
+        `⚔ ${actorName}의 [${skill.name}] 발동!${useType === "set" ? ` (주사위 ${consumedDiceObjs.map((d) => d.value).join("+")})` : ""}${skill.desc ? ` — ${skill.desc}` : ""}`
       );
+
+      // [투창] 사용 시 장착된 창 해제
+      if (Number.isInteger(skill.throwSpearItemIdx)) {
+        const items = Array.isArray(sheet.items) ? [...sheet.items] : [];
+        if (items[skill.throwSpearItemIdx]) {
+          items[skill.throwSpearItemIdx] = {
+            ...items[skill.throwSpearItemIdx],
+            unequipped: true,
+          };
+          sheet.items = items;
+          saveUnitSheet(actorKey, sheet);
+          hostLogAndBroadcast(
+            `🏹 ${actorName}의 [${items[skill.throwSpearItemIdx].name}]이(가) 투척되어 장착 해제되었습니다.`
+          );
+        }
+      }
+
       if (skill.specialEffect === "evolve-spreader") {
         sheet.hp = 0;
         saveUnitSheet(actorKey, sheet);
@@ -3337,7 +4225,42 @@
           );
         }
       } else if (effectType === "attack" && targetKey && totalPower > 0) {
-        applyDamageToUnit(targetKey, totalPower, actorKey);
+        const dealt = applyDamageToUnit(
+          targetKey,
+          totalPower,
+          actorKey,
+          skill.damageType || "none",
+          dmgOptions
+        );
+        if (dealt > 0) {
+          applyExtraStatusesToTarget(targetKey, skill);
+          if (bleedFromAgi > 0) {
+            const tSheet = { ...getUnitSheet(targetKey) };
+            addStatusValue(tSheet, "출혈", bleedFromAgi, true);
+            saveUnitSheet(targetKey, tSheet);
+            hostLogAndBroadcast(
+              `🩸 [${skill.name}] ${getUnitDisplayName(targetKey)}에게 [출혈 ${bleedFromAgi}] 부여!`
+            );
+          }
+          if (skill.gainShieldEqualToDamage) {
+            const aSheet = { ...getUnitSheet(actorKey) };
+            aSheet.shield = (Number(aSheet.shield) || 0) + usedDiceVal;
+            saveUnitSheet(actorKey, aSheet);
+            hostLogAndBroadcast(
+              `🛡 [${skill.name}] ${actorName} 방어도 +${usedDiceVal} (현재 ${aSheet.shield})`
+            );
+          }
+          if (skill.returnDiceOnHit && consumedDiceObjs.length > 0) {
+            uState.dicePool = [...uState.dicePool, ...consumedDiceObjs];
+            hostLogAndBroadcast(
+              `↩ [${skill.name}] 적중 효과로 사용한 주사위(${consumedDiceObjs.map((d) => d.value).join(", ")})를 돌려받았습니다!`
+            );
+          }
+        }
+        if (uState.stealth) {
+          uState.stealth = false;
+          hostLogAndBroadcast(`👁 ${actorName}의 은신/잠행 상태가 해제되었습니다.`);
+        }
       } else if (effectType === "skill" && totalPower > 0) {
         sheet.shield = (Number(sheet.shield) || 0) + totalPower;
         saveUnitSheet(actorKey, sheet);
@@ -3346,6 +4269,21 @@
     }
 
     state.battle.unitStates[actorKey] = uState;
+
+    // 출혈 상태이상: 스킬 사용 시마다 수치만큼 피해 + 수치 절반 감소(소숫점 버림)
+    const afterSheet = getUnitSheet(actorKey);
+    const bleedVal = getStatusValue(afterSheet, "출혈");
+    if (bleedVal > 0) {
+      applyStatusTickDamage(actorKey, bleedVal, "출혈");
+      const updated = { ...getUnitSheet(actorKey) };
+      const nextBleed = Math.floor(bleedVal / 2);
+      setStatusValue(updated, "출혈", nextBleed, true);
+      saveUnitSheet(actorKey, updated);
+      hostLogAndBroadcast(
+        `🩸 ${actorName}의 [출혈] 수치가 절반으로 감소했습니다. (${bleedVal} → ${nextBleed})`
+      );
+    }
+
     syncRosterToAll();
     syncMapToAll();
     syncBattleStateToAll();
@@ -3358,7 +4296,12 @@
     if (activeKey !== playerKey) return;
 
     if (data.action === "skill") {
-      executeUnitSkill(playerKey, Number(data.skillIndex), data.diceId, data.targetKey);
+      executeUnitSkill(
+        playerKey,
+        Number(data.skillIndex),
+        data.diceIds || data.diceId,
+        data.targetKey
+      );
     } else if (data.action === "act") {
       const roll = rollDiceWithRig(20);
       hostLogAndBroadcast(`🎲 ${slot.name} 행동 판정 d20 → ${roll}`);
@@ -3386,6 +4329,24 @@
         hostLogAndBroadcast(`✖ ${slot.name} 도주 판정 d20(${roll}) + 민첩보정(${bonus}) = ${total} → 도주 실패!`);
         advanceBattleTurn();
       }
+    } else if (data.action === "extinguish") {
+      const uState = state.battle.unitStates[playerKey] || { dicePool: [] };
+      const idx = (uState.dicePool || []).findIndex((d) => d.id === data.diceId);
+      if (idx === -1) return;
+      const die = uState.dicePool[idx];
+      const sheet = { ...getUnitSheet(playerKey) };
+      const burnVal = getStatusValue(sheet, "발화");
+      if (burnVal <= 0) return;
+      uState.dicePool.splice(idx, 1);
+      const nextBurn = Math.max(0, burnVal - die.value);
+      setStatusValue(sheet, "발화", nextBurn, true);
+      saveUnitSheet(playerKey, sheet);
+      state.battle.unitStates[playerKey] = uState;
+      hostLogAndBroadcast(
+        `💧 ${slot.name}이(가) 주사위(${die.value})로 [발화]를 진화했습니다! (${burnVal} → ${nextBurn})`
+      );
+      syncRosterToAll();
+      syncBattleStateToAll();
     } else if (data.action === "end-turn") {
       advanceBattleTurn();
     }
@@ -3469,6 +4430,9 @@
       if (uState.guarding) {
         badges.innerHTML += `<span class="unit-mini-badge is-guard">대비중</span>`;
       }
+      if (uState.stealth) {
+        badges.innerHTML += `<span class="unit-mini-badge is-guard">은신/잠행</span>`;
+      }
       if (Number(sheet.imminentDeath) > 0) {
         badges.innerHTML += `<span class="unit-mini-badge is-danger">임박 ${sheet.imminentDeath}</span>`;
       }
@@ -3510,20 +4474,34 @@
     if (!uState.dicePool || uState.dicePool.length === 0) {
       battleDicePool.innerHTML = `<span class="muted">남은 주사위 없음</span>`;
       state.selectedBattleDiceId = null;
+      state.selectedBattleDiceIds = [];
     } else {
-      if (!uState.dicePool.some((d) => d.id === state.selectedBattleDiceId)) {
-        state.selectedBattleDiceId = uState.dicePool[0].id;
+      const validIds = new Set(uState.dicePool.map((d) => d.id));
+      state.selectedBattleDiceIds = (state.selectedBattleDiceIds || []).filter(
+        (id) => validIds.has(id)
+      );
+      if (state.selectedBattleDiceIds.length === 0) {
+        state.selectedBattleDiceIds = [uState.dicePool[0].id];
       }
+      state.selectedBattleDiceId = state.selectedBattleDiceIds[0] || null;
       const statNames = { str: "힘", wis: "지력", agi: "민첩", any: "주사위" };
       uState.dicePool.forEach((d) => {
+        const isSel = state.selectedBattleDiceIds.includes(d.id);
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = `dice-chip stat-${d.stat}${
-          state.selectedBattleDiceId === d.id ? " is-selected" : ""
+          isSel ? " is-selected" : ""
         }`;
         chip.textContent = `${statNames[d.stat] || "주사위"} ${d.value}`;
         chip.addEventListener("click", () => {
-          state.selectedBattleDiceId = d.id;
+          const cur = state.selectedBattleDiceIds || [];
+          if (cur.includes(d.id)) {
+            state.selectedBattleDiceIds =
+              cur.length > 1 ? cur.filter((id) => id !== d.id) : cur;
+          } else {
+            state.selectedBattleDiceIds = [...cur.slice(-1), d.id];
+          }
+          state.selectedBattleDiceId = state.selectedBattleDiceIds[0] || null;
           renderBattleArena();
         });
         battleDicePool.appendChild(chip);
@@ -3535,9 +4513,15 @@
     battleTurnControls.classList.toggle("hidden", !canAct);
     btnBattleFlee.disabled = Boolean(state.battle.noEscape);
 
-    // Populate skill & target selectors for active unit
     const activeSheet = getUnitSheet(activeKey);
-    const skills = Array.isArray(activeSheet.skills) ? activeSheet.skills : [];
+    const hasBurn = getStatusValue(activeSheet, "발화") > 0;
+    btnBattleExtinguish.classList.toggle(
+      "hidden",
+      !hasBurn || !uState.dicePool || uState.dicePool.length === 0
+    );
+
+    // Populate skill & target selectors for active unit
+    const skills = getEffectiveSkills(activeSheet);
     battleSkillSelect.innerHTML = "";
     if (skills.length === 0) {
       const opt = document.createElement("option");
@@ -3546,11 +4530,19 @@
       battleSkillSelect.appendChild(opt);
     } else {
       skills.forEach((sk, idx) => {
-        const used = (uState.usedSkills || []).includes(idx);
+        const maxUses = Number(sk.maxUsesPerTurn) || 1;
+        const curUses = Number((uState.skillUseCounts || {})[idx] || 0);
+        const used =
+          curUses >= maxUses ||
+          (maxUses === 1 && (uState.usedSkills || []).includes(idx));
         const opt = document.createElement("option");
         opt.value = String(idx);
         opt.disabled = used;
-        opt.textContent = used ? `${sk.name} (사용됨)` : sk.name;
+        opt.textContent = used
+          ? `${sk.name} (사용됨)`
+          : maxUses > 1
+          ? `${sk.name} (${maxUses - curUses}/${maxUses}회)`
+          : sk.name;
         battleSkillSelect.appendChild(opt);
       });
     }
@@ -3586,7 +4578,7 @@
         executeUnitSkill(
           activeKey,
           Number(payload.skillIndex),
-          payload.diceId,
+          payload.diceIds || payload.diceId,
           payload.targetKey
         );
       } else if (payload.action === "act") {
@@ -3620,6 +4612,27 @@
           );
           advanceBattleTurn();
         }
+      } else if (payload.action === "extinguish") {
+        const uState = state.battle.unitStates[activeKey] || { dicePool: [] };
+        const idx = (uState.dicePool || []).findIndex(
+          (d) => d.id === payload.diceId
+        );
+        if (idx === -1) return;
+        const die = uState.dicePool[idx];
+        const sheet = { ...getUnitSheet(activeKey) };
+        const burnVal = getStatusValue(sheet, "발화");
+        if (burnVal <= 0) return;
+        uState.dicePool.splice(idx, 1);
+        const nextBurn = Math.max(0, burnVal - die.value);
+        setStatusValue(sheet, "발화", nextBurn, true);
+        saveUnitSheet(activeKey, sheet);
+        state.battle.unitStates[activeKey] = uState;
+        hostLogAndBroadcast(
+          `💧 ${getUnitDisplayName(activeKey)}이(가) 주사위(${die.value})로 [발화]를 진화했습니다! (${burnVal} → ${nextBurn})`
+        );
+        syncRosterToAll();
+        syncMapToAll();
+        syncBattleStateToAll();
       } else if (payload.action === "end-turn") {
         advanceBattleTurn();
       }
@@ -3637,6 +4650,7 @@
     sendOrExecBattleAction({
       action: "skill",
       skillIndex: Number(battleSkillSelect.value),
+      diceIds: state.selectedBattleDiceIds,
       diceId: state.selectedBattleDiceId,
       targetKey: battleTargetSelect.value,
     });
@@ -3648,6 +4662,14 @@
 
   btnBattleGuard.addEventListener("click", () => {
     sendOrExecBattleAction({ action: "guard" });
+  });
+
+  btnBattleExtinguish.addEventListener("click", () => {
+    if (!state.selectedBattleDiceId) return;
+    sendOrExecBattleAction({
+      action: "extinguish",
+      diceId: state.selectedBattleDiceId,
+    });
   });
 
   btnBattleFlee.addEventListener("click", () => {
@@ -3662,7 +4684,8 @@
     if (!state.isHost) return;
     const targetKey = battleGmTarget.value;
     const dmg = Math.max(1, Number(battleGmDmg.value) || 1);
-    if (targetKey) applyDamageToUnit(targetKey, dmg);
+    const dmgType = battleGmDmgType.value || "none";
+    if (targetKey) applyDamageToUnit(targetKey, dmg, "", dmgType);
   });
 
   btnGmCounter.addEventListener("click", () => {
@@ -3697,17 +4720,40 @@
     battlePickEnemies.innerHTML = "";
 
     state.slots.forEach((slot) => {
+      const row = document.createElement("div");
+      row.style.display = "flex";
+      row.style.alignItems = "center";
+      row.style.justifyContent = "space-between";
+      row.style.gap = "8px";
+
       const lbl = document.createElement("label");
       lbl.className = "battle-pick-item";
       const cb = document.createElement("input");
       cb.type = "checkbox";
+      cb.className = "battle-ally-cb";
       cb.value = `player:${slot.name}`;
       cb.checked = !isPlayerDead(slot);
       const span = document.createElement("span");
       span.textContent = `${slot.name} (플레이어)`;
       lbl.appendChild(cb);
       lbl.appendChild(span);
-      battlePickAllies.appendChild(lbl);
+
+      const stealthLbl = document.createElement("label");
+      stealthLbl.className = "battle-pick-item";
+      stealthLbl.style.fontSize = "0.76rem";
+      stealthLbl.style.color = "var(--accent)";
+      const stealthCb = document.createElement("input");
+      stealthCb.type = "checkbox";
+      stealthCb.className = "battle-stealth-cb";
+      stealthCb.dataset.unitKey = `player:${slot.name}`;
+      const stealthSpan = document.createElement("span");
+      stealthSpan.textContent = "은신";
+      stealthLbl.appendChild(stealthCb);
+      stealthLbl.appendChild(stealthSpan);
+
+      row.appendChild(lbl);
+      row.appendChild(stealthLbl);
+      battlePickAllies.appendChild(row);
     });
 
     state.npcs.forEach((npc) => {
@@ -3776,8 +4822,13 @@
     clearError(battleSetupError);
 
     const allies = Array.from(
-      battlePickAllies.querySelectorAll("input:checked")
+      battlePickAllies.querySelectorAll("input.battle-ally-cb:checked, input[type='checkbox']:not(.battle-stealth-cb):checked")
     ).map((cb) => cb.value);
+    const stealthKeys = new Set(
+      Array.from(
+        battlePickAllies.querySelectorAll("input.battle-stealth-cb:checked")
+      ).map((cb) => cb.dataset.unitKey)
+    );
     const enemies = Array.from(
       battlePickEnemies.querySelectorAll("input:checked")
     ).map((cb) => cb.value);
@@ -3811,6 +4862,12 @@
     }
 
     const firstPhase = battleAmbush.checked ? "enemy" : "ally";
+    const initUnitStates = {};
+    stealthKeys.forEach((k) => {
+      if (allies.includes(k)) {
+        initUnitStates[k] = { stealth: true };
+      }
+    });
     state.battle = {
       active: true,
       round: 1,
@@ -3820,7 +4877,7 @@
       noEscape: battleNoEscape.checked,
       allies,
       enemies,
-      unitStates: {},
+      unitStates: initUnitStates,
       bgm: { videoId, startSec, endSec },
     };
 

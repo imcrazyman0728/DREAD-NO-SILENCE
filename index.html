@@ -339,6 +339,7 @@
                   <button id="btn-battle-skill-mode" class="btn btn-sm btn-primary" type="button">스킬</button>
                   <button id="btn-battle-act" class="btn btn-sm btn-outline" type="button">행동 (D20)</button>
                   <button id="btn-battle-guard" class="btn btn-sm btn-outline" type="button">대비</button>
+                  <button id="btn-battle-extinguish" class="btn btn-sm btn-danger hidden" type="button">발화 진화 (주사위 소모)</button>
                   <button id="btn-battle-flee" class="btn btn-sm btn-ghost" type="button">도주 (민첩 D20)</button>
                   <button id="btn-battle-end-turn" class="btn btn-sm btn-ghost" type="button">턴 종료</button>
                 </div>
@@ -355,6 +356,13 @@
               <div id="battle-gm-bar" class="battle-gm-bar hidden">
                 <span class="meta-label">GM 전투 제어:</span>
                 <select id="battle-gm-target" aria-label="GM 대상 선택"></select>
+                <select id="battle-gm-dmg-type" aria-label="피해 유형">
+                  <option value="none">무속성</option>
+                  <option value="slash">참격</option>
+                  <option value="pierce">관통</option>
+                  <option value="blunt">타격</option>
+                  <option value="fire">화염(인화성)</option>
+                </select>
                 <input id="battle-gm-dmg" type="number" value="3" min="1" max="999" aria-label="피해/수치" />
                 <button id="btn-gm-deal-dmg" class="btn btn-sm btn-danger" type="button">피해 적용</button>
                 <button id="btn-gm-counter" class="btn btn-sm btn-outline" type="button" title="대비 중인 대상 회피(D20)+반격(D6)">대비 판정/반격</button>
@@ -407,6 +415,7 @@
                   <button id="sheet-tab-stats" class="sheet-tab-btn active" type="button" data-sheet-tab="stats">시트</button>
                   <button id="sheet-tab-passives" class="sheet-tab-btn" type="button" data-sheet-tab="passives">패시브</button>
                   <button id="sheet-tab-skills" class="sheet-tab-btn" type="button" data-sheet-tab="skills">스킬</button>
+                  <button id="sheet-tab-items" class="sheet-tab-btn" type="button" data-sheet-tab="items">소지품</button>
                 </div>
                 <span id="sheet-readonly-badge" class="pill hidden">열람 전용 (GM만 수정 가능)</span>
               </div>
@@ -567,10 +576,87 @@
                   </select>
                   <input id="skill-countdown-max" type="number" min="1" max="99" value="8" placeholder="카운트다운" title="카운트다운 수치" class="hidden" />
                   <input id="skill-power-input" type="number" min="0" max="99" value="0" placeholder="고정 수치/방어도" title="즉발 방어도 또는 추가 피해" />
+                  <select id="skill-damage-type" aria-label="무기/피해 속성">
+                    <option value="none">무속성</option>
+                    <option value="slash">참격 (절단 누적)</option>
+                    <option value="pierce">관통 (꿰뚫림 누적)</option>
+                    <option value="blunt">타격 (박살 누적)</option>
+                    <option value="fire">화염/인화성 (발화)</option>
+                  </select>
                   <input id="skill-desc-input" class="skill-desc-wide" type="text" placeholder="스킬 효과 설명 (예: [격발] 세트된 값만큼 피해)" maxlength="180" />
                   <button id="btn-add-skill" class="btn btn-sm btn-primary" type="button">추가</button>
                 </div>
                 <ul id="skill-list" class="trait-list"></ul>
+              </div>
+
+              <!-- 소지품 탭 -->
+              <div id="sheet-panel-items" class="sheet-tab-panel hidden">
+                <div id="weapon-preset-row" class="npc-add-row hidden">
+                  <select id="weapon-preset-select" aria-label="무기 프리셋 선택">
+                    <optgroup label="[도끼] (참격 · 절단 시 추가 피해 3)">
+                      <option value="손도끼">손도끼 [도끼] (세트 힘 · 적중 시 주사위 반환)</option>
+                      <option value="소방도끼">소방도끼 [도끼] (세트 힘×2 · 10+ 피해 시 절단)</option>
+                      <option value="전기톱">전기톱 [도끼] (카운트다운 5 힘 · 7 피해 · 출혈 3)</option>
+                    </optgroup>
+                    <optgroup label="[창] (관통 · 투창 사용 가능)">
+                      <option value="대걸레">대걸레 [창] (세트 4이하 힘/지력)</option>
+                      <option value="목제 창">목제 창 [창] (세트 힘/지력)</option>
+                      <option value="쇠 꼬챙이">쇠 꼬챙이 [창] (세트 힘/지력 · 투창 시 꿰뚫림)</option>
+                    </optgroup>
+                    <optgroup label="[긴 둔기] (타격 · 치명타 ×3)">
+                      <option value="쇠 파이프">쇠 파이프 [긴 둔기] (세트 힘)</option>
+                      <option value="목제/철제 베트">목제/철제 베트 [긴 둔기] (세트 힘×2 · 10+ 피해 시 박살)</option>
+                      <option value="네일베트">네일베트 [긴 둔기] (카운트다운 8 힘 · 12 피해 · 출혈 2·박살)</option>
+                    </optgroup>
+                    <optgroup label="[단검] (관통 · 은신 시 확정 치명타)">
+                      <option value="스크류 드라이버/식칼">스크류 드라이버/식칼 [단검] (세트 3이하 민첩)</option>
+                      <option value="사냥용 나이프">사냥용 나이프 [단검] (세트 3이하 민첩 · 턴당 2회 · 3눈 시 +3)</option>
+                      <option value="손목검">손목검 [단검] (세트 3이하 민첩 · 턴당 2회 · 피해+방어도)</option>
+                    </optgroup>
+                    <optgroup label="[도검] (참격 · 치명타 +10%)">
+                      <option value="우산/회칼">우산/회칼 [도검] (세트 3이하 힘)</option>
+                      <option value="마체테">마체테 [도검] (세트 힘+민첩 · 힘=피해, 민첩=출혈)</option>
+                      <option value="수련용 진검">수련용 진검 [도검] (세트 힘+민첩 · 합산 피해)</option>
+                    </optgroup>
+                  </select>
+                  <button id="btn-give-weapon-preset" class="btn btn-sm btn-outline" type="button">무기 지급</button>
+                </div>
+                <div id="item-add-form" class="skill-add-grid hidden">
+                  <input id="item-name-input" type="text" placeholder="소지품 이름 (예: 손도끼, 낡은 부적)" maxlength="32" />
+                  <select id="item-grant-type" aria-label="소지품 효과 유형">
+                    <option value="none">일반 소지품</option>
+                    <option value="passive">보유 시 패시브 부여</option>
+                    <option value="skill">보유 시 스킬 부여</option>
+                  </select>
+                  <select id="item-skill-effect" class="hidden" aria-label="부여 스킬 효과 유형">
+                    <option value="attack">공격형</option>
+                    <option value="skill">스킬형 (버프/수비)</option>
+                    <option value="util">유틸형</option>
+                  </select>
+                  <select id="item-skill-use" class="hidden" aria-label="부여 스킬 사용 유형">
+                    <option value="set">세트</option>
+                    <option value="countdown">카운트다운</option>
+                    <option value="instant">즉발</option>
+                  </select>
+                  <select id="item-skill-stat" class="hidden" aria-label="부여 스킬 주사위">
+                    <option value="str">힘 주사위</option>
+                    <option value="wis">지력 주사위</option>
+                    <option value="agi">민첩 주사위</option>
+                    <option value="any">종류 무관</option>
+                  </select>
+                  <input id="item-skill-cd" class="hidden" type="number" min="1" max="99" value="6" placeholder="카운트다운" title="카운트다운 수치" />
+                  <input id="item-skill-power" class="hidden" type="number" min="0" max="99" value="0" placeholder="고정 수치/방어도" title="즉발 방어도 또는 추가 피해" />
+                  <select id="item-skill-dmg-type" class="hidden" aria-label="무기/피해 속성">
+                    <option value="none">무속성</option>
+                    <option value="slash">참격 (절단 누적)</option>
+                    <option value="pierce">관통 (꿰뚫림 누적)</option>
+                    <option value="blunt">타격 (박살 누적)</option>
+                    <option value="fire">화염/인화성 (발화)</option>
+                  </select>
+                  <input id="item-desc-input" class="skill-desc-wide" type="text" placeholder="소지품 / 부여 효과 설명" maxlength="180" />
+                  <button id="btn-add-item" class="btn btn-sm btn-primary" type="button">소지품 추가</button>
+                </div>
+                <ul id="item-list" class="trait-list"></ul>
               </div>
             </div>
           </section>
@@ -613,6 +699,7 @@
     <button id="inspect-btn-sheet" class="context-menu-btn" type="button">시트 보기</button>
     <button id="inspect-btn-passives" class="context-menu-btn" type="button">패시브 보기</button>
     <button id="inspect-btn-skills" class="context-menu-btn" type="button">스킬 보기</button>
+    <button id="inspect-btn-items" class="context-menu-btn" type="button">소지품 보기</button>
   </div>
 
   <!-- GM 전용 전투 설정 모달 -->
