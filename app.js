@@ -327,7 +327,7 @@
     },
     확산자: {
       enemyType: "parasite",
-      enemyCategory: "감염체",
+      enemyCategory: "보균체",
       hp: 15,
       maxHp: 15,
       ap: 2,
@@ -359,6 +359,80 @@
           power: 0,
           maxDiceValue: 2,
           desc: "[격발] 대상에게 (세트된 값) 만큼 물리 피해. (2 이하 주사위만 사용 가능)",
+        },
+      ],
+    },
+    "감염된 입주민": {
+      enemyType: "parasite",
+      enemyCategory: "감염체",
+      hp: 24,
+      maxHp: 24,
+      ap: 2,
+      passives: [
+        {
+          name: "불안정 동화",
+          desc: "[사망시] 처치한 플레이어가 힘 판정을 진행. 실패했다면 '걷는 머리' 1체 소환.",
+        },
+      ],
+      skills: [
+        {
+          name: "할퀴기",
+          effectType: "attack",
+          useType: "set",
+          diceStat: "any",
+          countdownMax: 0,
+          countdownCur: 0,
+          power: 0,
+          desc: "[격발] (세트된 값) 만큼 피해를 줌.",
+        },
+        {
+          name: "물어뜯기",
+          effectType: "attack",
+          useType: "countdown",
+          diceStat: "any",
+          countdownMax: 5,
+          countdownCur: 5,
+          power: 3,
+          fixedPowerOnly: true,
+          applyStatusOnHit: "출혈 1",
+          desc: "[발동] 3 피해를 줌. [적중시] 다음 턴에 출혈 1 부여.",
+        },
+      ],
+    },
+    "걷는 머리": {
+      enemyType: "parasite",
+      enemyCategory: "감염체",
+      hp: 7,
+      maxHp: 7,
+      ap: 1,
+      passives: [
+        {
+          name: "재빠름",
+          desc: "[턴 시작] 방어도 3을 얻음. [2턴 경과] '생존본능' 사용.",
+        },
+      ],
+      skills: [
+        {
+          name: "맹습",
+          effectType: "attack",
+          useType: "instant",
+          diceStat: "any",
+          countdownMax: 0,
+          countdownCur: 0,
+          power: 2,
+          fixedPowerOnly: true,
+          desc: "[발동] 2 피해를 줌.",
+        },
+        {
+          name: "생존 본능",
+          effectType: "util",
+          useType: "countdown",
+          diceStat: "any",
+          countdownMax: 6,
+          countdownCur: 6,
+          power: 0,
+          specialEffect: "retreat",
+          desc: "[발동] 전장 퇴각.",
         },
       ],
     },
@@ -1067,9 +1141,20 @@
         }
       }
 
-      if (marker.imageData) {
+      const category = marker.enemySheet?.enemyCategory;
+      const defaultEnemyIcon =
+        marker.role === "enemy"
+          ? category === "감염체"
+            ? "assets/marker-infected.png"
+            : category === "보균체"
+            ? "assets/marker-carrier.png"
+            : ""
+          : "";
+      const tokenSrc = marker.imageData || defaultEnemyIcon;
+
+      if (tokenSrc) {
         const img = document.createElement("img");
-        img.src = marker.imageData;
+        img.src = tokenSrc;
         img.alt = marker.name;
         token.appendChild(img);
       } else {
@@ -1713,6 +1798,7 @@
           ...(target.marker.enemySheet || createDefaultSheet()),
           ...patch,
         };
+        if ("enemyCategory" in patch) renderMap();
         syncMapToAll();
       } else {
         const prevDead =
@@ -2940,15 +3026,35 @@
       state.battle.turnOrder = aliveEnemies;
       aliveEnemies.forEach((key) => {
         const pool = rollD6PoolForEnemy(key);
+        const prevState = state.battle.unitStates[key] || {};
+        const nextTurns = (prevState.turnsElapsed || 0) + 1;
         state.battle.unitStates[key] = {
-          ...(state.battle.unitStates[key] || {}),
+          ...prevState,
           dicePool: pool,
           usedSkills: [],
           guarding: false,
           actionsUsed: 0,
+          turnsElapsed: nextTurns,
         };
         const summary = pool.map((d) => d.value).join(", ");
         hostLogAndBroadcast(`[적 턴] ${getUnitDisplayName(key)} 행동력(${pool.length}) 주사위: ${summary}`);
+
+        // [턴 시작] 적 패시브 처리 (예: 걷는 머리 '재빠름')
+        const eSheet = { ...getUnitSheet(key) };
+        const hasSwift = (eSheet.passives || []).some((p) => p.name === "재빠름");
+        if (hasSwift) {
+          eSheet.shield = (Number(eSheet.shield) || 0) + 3;
+          saveUnitSheet(key, eSheet);
+          hostLogAndBroadcast(
+            `🛡 [재빠름] ${getUnitDisplayName(key)} 방어도 +3 (현재 ${eSheet.shield})`
+          );
+          if (nextTurns >= 2) {
+            state.battle.unitStates[key].retreated = true;
+            hostLogAndBroadcast(
+              `💨 [재빠름] ${getUnitDisplayName(key)} 2턴 경과 → '생존 본능' 발동으로 전장 퇴각!`
+            );
+          }
+        }
       });
     }
 
@@ -2985,7 +3091,7 @@
     syncBattleStateToAll();
   }
 
-  function applyDamageToUnit(targetKey, rawDamage) {
+  function applyDamageToUnit(targetKey, rawDamage, attackerKey = "") {
     if (!state.isHost) return;
     const dmg = Math.max(0, Math.trunc(Number(rawDamage) || 0));
     if (dmg <= 0) return;
@@ -3040,6 +3146,39 @@
       );
       if (prevHp > 0 && sheet.hp <= 0) {
         hostLogAndBroadcast(`✦ ${name} 처치!`);
+        const hasUnstable = (sheet.passives || []).some(
+          (p) => p.name === "불안정 동화"
+        );
+        if (hasUnstable) {
+          let failed = false;
+          if (attackerKey && attackerKey.startsWith("player:")) {
+            const attackerSheet = getUnitSheet(attackerKey);
+            const strBonus = Math.floor((Number(attackerSheet.str) || 0) / 5);
+            const roll = Math.floor(Math.random() * 20) + 1;
+            const total = roll + strBonus;
+            failed = total < 12;
+            hostLogAndBroadcast(
+              `🎲 [불안정 동화] ${getUnitDisplayName(attackerKey)} 힘 판정 d20(${roll}) + 보정(${strBonus}) = ${total} → ${
+                failed ? "실패!" : "성공!"
+              }`
+            );
+          } else {
+            failed = true;
+          }
+          if (failed) {
+            const targetEntry = getSheetEntryByKey(targetKey);
+            const sx = targetEntry?.marker?.x ?? 50;
+            const sy = targetEntry?.marker?.y ?? 50;
+            const spawned = createEnemyPresetMarker("걷는 머리", sx, sy);
+            if (spawned) {
+              const spawnedKey = `enemy:${spawned.id}`;
+              state.battle.enemies.push(spawnedKey);
+              hostLogAndBroadcast(
+                `⚠ [불안정 동화] '${spawned.name}' 1체가 소환되었습니다!`
+              );
+            }
+          }
+        }
       }
     }
 
@@ -3139,7 +3278,18 @@
           hostLogAndBroadcast(`💨 ${actorName}이(가) 전장에서 퇴각했습니다!`);
         } else if (effectType === "attack" && targetKey) {
           const dmg = skill.fixedPowerOnly ? power : usedDiceVal + power;
-          applyDamageToUnit(targetKey, dmg);
+          applyDamageToUnit(targetKey, dmg, actorKey);
+          if (skill.applyStatusOnHit) {
+            const tSheet = { ...getUnitSheet(targetKey) };
+            const curSt = String(tSheet.statuses || "").trim();
+            tSheet.statuses = curSt
+              ? `${curSt}, ${skill.applyStatusOnHit}`
+              : skill.applyStatusOnHit;
+            saveUnitSheet(targetKey, tSheet);
+            hostLogAndBroadcast(
+              `🩸 ${getUnitDisplayName(targetKey)}에게 [${skill.applyStatusOnHit}] 부여!`
+            );
+          }
         } else if (effectType === "skill" && power > 0) {
           sheet.shield = (Number(sheet.shield) || 0) + power;
           saveUnitSheet(actorKey, sheet);
@@ -3187,7 +3337,7 @@
           );
         }
       } else if (effectType === "attack" && targetKey && totalPower > 0) {
-        applyDamageToUnit(targetKey, totalPower);
+        applyDamageToUnit(targetKey, totalPower, actorKey);
       } else if (effectType === "skill" && totalPower > 0) {
         sheet.shield = (Number(sheet.shield) || 0) + totalPower;
         saveUnitSheet(actorKey, sheet);
@@ -3341,7 +3491,10 @@
     battleGmBar.classList.toggle("hidden", !active || !state.isHost);
 
     if (!active) return;
-    renderBattleUnitCards(state.battle.enemies, battleEnemyList, true);
+    const visibleEnemies = (state.battle.enemies || []).filter(
+      (k) => !isUnitIncapacitated(k)
+    );
+    renderBattleUnitCards(visibleEnemies, battleEnemyList, true);
     renderBattleUnitCards(state.battle.allies, battleAllyList, false);
 
     const activeKey = state.battle.turnOrder?.[state.battle.turnIndex] || "";
@@ -3405,7 +3558,7 @@
     const targetPool =
       state.battle.phase === "enemy"
         ? state.battle.allies
-        : state.battle.enemies;
+        : visibleEnemies;
     battleTargetSelect.innerHTML = "";
     targetPool.forEach((k) => {
       const opt = document.createElement("option");
