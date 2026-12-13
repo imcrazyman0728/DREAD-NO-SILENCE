@@ -73,6 +73,20 @@
   const sheetReadonlyBadge = document.getElementById("sheet-readonly-badge");
   const btnToggleSheet = document.getElementById("btn-toggle-sheet");
   const sheetBody = document.getElementById("sheet-body");
+  const sheetTabBtns = Array.from(document.querySelectorAll("[data-sheet-tab]"));
+  const sheetPanelStats = document.getElementById("sheet-panel-stats");
+  const sheetPanelPassives = document.getElementById("sheet-panel-passives");
+  const sheetPanelSkills = document.getElementById("sheet-panel-skills");
+  const passiveAddForm = document.getElementById("passive-add-form");
+  const passiveNameInput = document.getElementById("passive-name-input");
+  const passiveDescInput = document.getElementById("passive-desc-input");
+  const btnAddPassive = document.getElementById("btn-add-passive");
+  const passiveListEl = document.getElementById("passive-list");
+  const skillAddForm = document.getElementById("skill-add-form");
+  const skillNameInput = document.getElementById("skill-name-input");
+  const skillDescInput = document.getElementById("skill-desc-input");
+  const btnAddSkill = document.getElementById("btn-add-skill");
+  const skillListEl = document.getElementById("skill-list");
   const sheetSectionInfo = document.getElementById("sheet-section-info");
   const sheetSectionStats = document.getElementById("sheet-section-stats");
   const sheetSectionSan = document.getElementById("sheet-section-san");
@@ -119,6 +133,12 @@
   const ctxTypeEnemyHumanoid = document.getElementById("ctx-type-enemy-humanoid");
   const ctxTypeEnemyParasite = document.getElementById("ctx-type-enemy-parasite");
 
+  const markerInspectMenu = document.getElementById("marker-inspect-menu");
+  const inspectMenuTitle = document.getElementById("inspect-menu-title");
+  const inspectBtnSheet = document.getElementById("inspect-btn-sheet");
+  const inspectBtnPassives = document.getElementById("inspect-btn-passives");
+  const inspectBtnSkills = document.getElementById("inspect-btn-skills");
+
   const sessionLog = document.getElementById("session-log");
   const chatForm = document.getElementById("chat-form");
   const chatInput = document.getElementById("chat-input");
@@ -142,6 +162,8 @@
     logHistory: [],
     // Selected character sheet key ("player:<name>" or "npc:<name>")
     selectedSheetKey: "",
+    activeSheetTab: "stats",
+    inspectTargetKey: "",
     // Tactical Map state
     mapState: {
       imageData: "",
@@ -175,6 +197,8 @@
       maxHp: 20,
       san: 20,
       maxSan: 20,
+      passives: [],
+      skills: [],
     };
   }
 
@@ -520,6 +544,43 @@
     state.contextMarkerId = null;
   }
 
+  function closeMarkerInspectMenu() {
+    markerInspectMenu.classList.add("hidden");
+    state.inspectTargetKey = "";
+  }
+
+  function openMarkerInspectMenu(marker, targetKey, clientX, clientY) {
+    closeMarkerContextMenu();
+    state.inspectTargetKey = targetKey;
+    inspectMenuTitle.textContent = marker.linkedTarget
+      ? `${marker.name} (${marker.linkedTarget})`
+      : marker.name;
+    markerInspectMenu.classList.remove("hidden");
+
+    const menuWidth = 210;
+    const menuHeight = 165;
+    const left = Math.min(clientX, window.innerWidth - menuWidth - 12);
+    const top = Math.min(clientY, window.innerHeight - menuHeight - 12);
+    markerInspectMenu.style.left = `${Math.max(8, left)}px`;
+    markerInspectMenu.style.top = `${Math.max(8, top)}px`;
+  }
+
+  function selectInspectedTab(tab) {
+    if (!state.inspectTargetKey) return;
+    state.selectedSheetKey = state.inspectTargetKey;
+    state.activeSheetTab = tab;
+    sheetBody.classList.remove("hidden");
+    btnToggleSheet.textContent = "접기";
+    renderCharacterSheet();
+    closeMarkerInspectMenu();
+  }
+
+  inspectBtnSheet.addEventListener("click", () => selectInspectedTab("stats"));
+  inspectBtnPassives.addEventListener("click", () =>
+    selectInspectedTab("passives")
+  );
+  inspectBtnSkills.addEventListener("click", () => selectInspectedTab("skills"));
+
   function openMarkerContextMenu(marker, clientX, clientY) {
     state.contextMarkerId = marker.id;
 
@@ -633,6 +694,13 @@
       !markerContextMenu.contains(e.target)
     ) {
       closeMarkerContextMenu();
+    }
+    if (
+      !markerInspectMenu.classList.contains("hidden") &&
+      !markerInspectMenu.contains(e.target) &&
+      !e.target.closest(".map-marker")
+    ) {
+      closeMarkerInspectMenu();
     }
   });
 
@@ -760,16 +828,24 @@
       el.appendChild(token);
       el.appendChild(label);
 
-      el.addEventListener("click", () => {
+      let markerMoved = false;
+
+      el.addEventListener("click", (e) => {
+        if (markerMoved) {
+          markerMoved = false;
+          return;
+        }
+        let targetKey = "";
         if (marker.role === "player" && marker.linkedTarget) {
-          state.selectedSheetKey = `player:${marker.linkedTarget}`;
-          renderCharacterSheet();
+          targetKey = `player:${marker.linkedTarget}`;
         } else if (marker.role === "npc" && marker.linkedTarget) {
-          state.selectedSheetKey = `npc:${marker.linkedTarget}`;
-          renderCharacterSheet();
+          targetKey = `npc:${marker.linkedTarget}`;
         } else if (marker.role === "enemy") {
-          state.selectedSheetKey = `enemy:${marker.id}`;
-          renderCharacterSheet();
+          targetKey = `enemy:${marker.id}`;
+        }
+        if (targetKey) {
+          e.stopPropagation();
+          openMarkerInspectMenu(marker, targetKey, e.clientX, e.clientY);
         }
       });
 
@@ -777,6 +853,7 @@
         el.addEventListener("contextmenu", (e) => {
           e.preventDefault();
           e.stopPropagation();
+          closeMarkerInspectMenu();
           state.selectedMarkerId = marker.id;
           renderSelectedMarkerBar();
           openMarkerContextMenu(marker, e.clientX, e.clientY);
@@ -786,6 +863,9 @@
           if (e.button !== 0) return;
           e.preventDefault();
           e.stopPropagation();
+          markerMoved = false;
+          const startClientX = e.clientX;
+          const startClientY = e.clientY;
           closeMarkerContextMenu();
           state.selectedMarkerId = marker.id;
           renderSelectedMarkerBar();
@@ -795,6 +875,15 @@
           el.classList.add("is-selected");
 
           const onMove = (moveEvent) => {
+            if (
+              Math.hypot(
+                moveEvent.clientX - startClientX,
+                moveEvent.clientY - startClientY
+              ) > 4
+            ) {
+              markerMoved = true;
+              closeMarkerInspectMenu();
+            }
             const pos = clientToStagePercent(
               moveEvent.clientX,
               moveEvent.clientY
@@ -1135,6 +1224,8 @@
     sheetSectionSan.classList.toggle("hidden", isParasite);
 
     sheetReadonlyBadge.classList.toggle("hidden", canEdit);
+    passiveAddForm.classList.toggle("hidden", !canEdit);
+    skillAddForm.classList.toggle("hidden", !canEdit);
 
     sheetInputs.forEach((inp) => {
       const field = inp.dataset.sheetField;
@@ -1143,7 +1234,135 @@
         inp.value = sheet[field] ?? "";
       }
     });
+
+    renderTraitList("passives", sheet.passives || [], passiveListEl, canEdit);
+    renderTraitList("skills", sheet.skills || [], skillListEl, canEdit);
+    updateSheetTabUI();
   }
+
+  function updateSheetTabUI() {
+    const tab = state.activeSheetTab || "stats";
+    sheetTabBtns.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.sheetTab === tab);
+    });
+    sheetPanelStats.classList.toggle("hidden", tab !== "stats");
+    sheetPanelPassives.classList.toggle("hidden", tab !== "passives");
+    sheetPanelSkills.classList.toggle("hidden", tab !== "skills");
+  }
+
+  function setSheetTab(tab) {
+    state.activeSheetTab = ["stats", "passives", "skills"].includes(tab)
+      ? tab
+      : "stats";
+    updateSheetTabUI();
+  }
+
+  sheetTabBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setSheetTab(btn.dataset.sheetTab);
+    });
+  });
+
+  function renderTraitList(kind, items, listEl, canEdit) {
+    listEl.innerHTML = "";
+    if (!Array.isArray(items) || items.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "trait-empty";
+      empty.textContent =
+        kind === "passives"
+          ? "등록된 패시브가 없습니다."
+          : "등록된 스킬이 없습니다.";
+      listEl.appendChild(empty);
+      return;
+    }
+
+    items.forEach((item, idx) => {
+      const li = document.createElement("li");
+      li.className = "trait-item";
+
+      const info = document.createElement("div");
+      info.style.minWidth = "0";
+      const nameDiv = document.createElement("div");
+      nameDiv.className = "trait-item-name";
+      nameDiv.textContent = item.name;
+      const descDiv = document.createElement("div");
+      descDiv.className = "trait-item-desc";
+      descDiv.textContent = item.desc || "-";
+      info.appendChild(nameDiv);
+      info.appendChild(descDiv);
+      li.appendChild(info);
+
+      if (canEdit) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-danger kick-btn";
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", () => removeTrait(kind, idx));
+        li.appendChild(delBtn);
+      }
+
+      listEl.appendChild(li);
+    });
+  }
+
+  function addTrait(kind, nameInput, descInput) {
+    if (!state.isHost) return;
+    const name = nameInput.value.trim();
+    const desc = descInput.value.trim();
+    if (!name) return;
+
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const list = Array.isArray(currentSheet[kind])
+      ? [...currentSheet[kind]]
+      : [];
+    list.push({ name, desc });
+
+    if (target.marker) {
+      target.marker.enemySheet = { ...currentSheet, [kind]: list };
+      syncMapToAll();
+      renderCharacterSheet();
+    } else {
+      target.entity.sheet = { ...currentSheet, [kind]: list };
+      syncRosterToAll();
+    }
+
+    nameInput.value = "";
+    descInput.value = "";
+  }
+
+  function removeTrait(kind, index) {
+    if (!state.isHost) return;
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const list = (currentSheet[kind] || []).filter((_, i) => i !== index);
+
+    if (target.marker) {
+      target.marker.enemySheet = { ...currentSheet, [kind]: list };
+      syncMapToAll();
+      renderCharacterSheet();
+    } else {
+      target.entity.sheet = { ...currentSheet, [kind]: list };
+      syncRosterToAll();
+    }
+  }
+
+  btnAddPassive.addEventListener("click", () =>
+    addTrait("passives", passiveNameInput, passiveDescInput)
+  );
+  btnAddSkill.addEventListener("click", () =>
+    addTrait("skills", skillNameInput, skillDescInput)
+  );
 
   sheetPlayerSelect.addEventListener("change", () => {
     state.selectedSheetKey = sheetPlayerSelect.value;
@@ -2504,6 +2723,7 @@
     state.selectedMarkerId = null;
     state.pendingMarkerImage = "";
     closeMarkerContextMenu();
+    closeMarkerInspectMenu();
     viewRoom.classList.remove("active");
     viewHome.classList.add("active");
     setBadge("idle", "오프라인");

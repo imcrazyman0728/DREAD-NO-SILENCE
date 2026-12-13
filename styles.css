@@ -853,6 +853,97 @@ input:focus {
   border-color: var(--accent);
 }
 
+.sheet-tabs {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.sheet-tab-btn {
+  padding: 5px 10px;
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sheet-tab-btn:hover {
+  color: var(--text);
+}
+
+.sheet-tab-btn.active {
+  background: var(--surface-elevated);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.sheet-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.trait-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trait-add-row input[type="text"]:first-child {
+  flex: 1;
+  min-width: 130px;
+}
+
+.trait-add-row input[type="text"]:nth-child(2) {
+  flex: 2;
+  min-width: 180px;
+}
+
+.trait-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trait-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.trait-item-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+
+.trait-item-desc {
+  margin-top: 2px;
+  font-size: 0.85rem;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.trait-empty {
+  padding: 14px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.86rem;
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
 .sheet-body {
   margin-top: 14px;
   display: flex;

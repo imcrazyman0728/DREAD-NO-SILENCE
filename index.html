@@ -325,12 +325,18 @@
               <div class="sheet-title-group">
                 <h2>캐릭터 시트</h2>
                 <select id="sheet-player-select" class="sheet-player-select" aria-label="캐릭터 선택"></select>
+                <div class="sheet-tabs" role="tablist">
+                  <button id="sheet-tab-stats" class="sheet-tab-btn active" type="button" data-sheet-tab="stats">시트</button>
+                  <button id="sheet-tab-passives" class="sheet-tab-btn" type="button" data-sheet-tab="passives">패시브</button>
+                  <button id="sheet-tab-skills" class="sheet-tab-btn" type="button" data-sheet-tab="skills">스킬</button>
+                </div>
                 <span id="sheet-readonly-badge" class="pill hidden">열람 전용 (GM만 수정 가능)</span>
               </div>
               <button id="btn-toggle-sheet" class="btn btn-sm btn-ghost" type="button">접기</button>
             </div>
 
             <div id="sheet-body" class="sheet-body">
+              <div id="sheet-panel-stats" class="sheet-tab-panel">
               <div id="sheet-section-info" class="sheet-grid-info">
                 <div class="sheet-field">
                   <label for="sheet-gender">성별</label>
@@ -396,6 +402,27 @@
                   </div>
                 </div>
               </div>
+              </div>
+
+              <!-- 패시브 탭 -->
+              <div id="sheet-panel-passives" class="sheet-tab-panel hidden">
+                <div id="passive-add-form" class="trait-add-row hidden">
+                  <input id="passive-name-input" type="text" placeholder="패시브 이름" maxlength="32" />
+                  <input id="passive-desc-input" type="text" placeholder="패시브 효과 설명" maxlength="160" />
+                  <button id="btn-add-passive" class="btn btn-sm btn-primary" type="button">추가</button>
+                </div>
+                <ul id="passive-list" class="trait-list"></ul>
+              </div>
+
+              <!-- 스킬 탭 -->
+              <div id="sheet-panel-skills" class="sheet-tab-panel hidden">
+                <div id="skill-add-form" class="trait-add-row hidden">
+                  <input id="skill-name-input" type="text" placeholder="스킬 이름" maxlength="32" />
+                  <input id="skill-desc-input" type="text" placeholder="스킬 효과 설명" maxlength="160" />
+                  <button id="btn-add-skill" class="btn btn-sm btn-primary" type="button">추가</button>
+                </div>
+                <ul id="skill-list" class="trait-list"></ul>
+              </div>
             </div>
           </section>
         </div>
@@ -429,6 +456,14 @@
         3-2. 적 마커 — 기생체형 (이름·체력)
       </button>
     </div>
+  </div>
+
+  <!-- PC/GM 공용 마커 클릭 시트/패시브/스킬 선택 메뉴 -->
+  <div id="marker-inspect-menu" class="context-menu hidden" role="menu">
+    <div id="inspect-menu-title" class="context-menu-title">마커 정보 보기</div>
+    <button id="inspect-btn-sheet" class="context-menu-btn" type="button">시트 보기</button>
+    <button id="inspect-btn-passives" class="context-menu-btn" type="button">패시브 보기</button>
+    <button id="inspect-btn-skills" class="context-menu-btn" type="button">스킬 보기</button>
   </div>
 </body>
 </html>
