@@ -263,6 +263,16 @@
                   <button id="btn-add-marker" class="btn btn-sm btn-primary" type="button">마커 추가</button>
                 </div>
 
+                <div class="marker-create-row">
+                  <span class="meta-label">적 프리셋:</span>
+                  <select id="enemy-preset-select" aria-label="적 프리셋 선택">
+                    <option value="동화자">동화자 (HP 6 / AP 1)</option>
+                    <option value="꿈틀거리는 동화자">꿈틀거리는 동화자 (HP 10 / AP 1)</option>
+                    <option value="확산자">확산자 (HP 15 / AP 2)</option>
+                  </select>
+                  <button id="btn-spawn-enemy-preset" class="btn btn-sm btn-danger" type="button">프리셋 소환</button>
+                </div>
+
                 <div id="selected-marker-bar" class="selected-marker-bar hidden">
                   <span id="selected-marker-name" class="selected-marker-name">선택됨: ---</span>
                   <label class="map-scale-label">

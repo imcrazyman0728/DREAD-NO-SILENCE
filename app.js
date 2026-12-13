@@ -158,6 +158,8 @@
   const markerImageFile = document.getElementById("marker-image-file");
   const markerImgStatus = document.getElementById("marker-img-status");
   const btnAddMarker = document.getElementById("btn-add-marker");
+  const enemyPresetSelect = document.getElementById("enemy-preset-select");
+  const btnSpawnEnemyPreset = document.getElementById("btn-spawn-enemy-preset");
   const selectedMarkerBar = document.getElementById("selected-marker-bar");
   const selectedMarkerName = document.getElementById("selected-marker-name");
   const selectedMarkerSize = document.getElementById("selected-marker-size");
@@ -264,6 +266,138 @@
     { level: 9, exp: 25, label: "신규 스킬 습득" },
     { level: 10, exp: 30, label: "무기 숙달 스킬 습득" },
   ];
+
+  const ENEMY_PRESETS = {
+    동화자: {
+      enemyType: "parasite",
+      enemyCategory: "보균체",
+      hp: 6,
+      maxHp: 6,
+      ap: 1,
+      passives: [],
+      skills: [
+        {
+          name: "생존 본능",
+          effectType: "util",
+          useType: "countdown",
+          diceStat: "any",
+          countdownMax: 6,
+          countdownCur: 6,
+          power: 0,
+          specialEffect: "retreat",
+          desc: "[발동] 전장 퇴각.",
+        },
+      ],
+    },
+    "꿈틀거리는 동화자": {
+      enemyType: "parasite",
+      enemyCategory: "보균체",
+      hp: 10,
+      maxHp: 10,
+      ap: 1,
+      passives: [
+        {
+          name: "준비",
+          desc: "[전투 시작] D6 하나 굴리고 즉시 '몸 말기' 사용.",
+        },
+      ],
+      skills: [
+        {
+          name: "몸 말기",
+          effectType: "skill",
+          useType: "set",
+          diceStat: "any",
+          countdownMax: 0,
+          countdownCur: 0,
+          power: 0,
+          desc: "[격발] (세트된 값) 만큼 방어도를 얻음.",
+        },
+        {
+          name: "우화",
+          effectType: "util",
+          useType: "instant",
+          diceStat: "any",
+          countdownMax: 0,
+          countdownCur: 0,
+          power: 0,
+          specialEffect: "evolve-spreader",
+          desc: "[발동] 사망함. '확산자' 1체 소환.",
+        },
+      ],
+    },
+    확산자: {
+      enemyType: "parasite",
+      enemyCategory: "감염체",
+      hp: 15,
+      maxHp: 15,
+      ap: 2,
+      passives: [
+        {
+          name: "머릿 수 재기",
+          desc: "[상시] 주변에 다른 기생체가 없다면, 다음 턴에 전장 퇴각. (밀폐된 공간에선 발동하지 않음.)",
+        },
+      ],
+      skills: [
+        {
+          name: "튀어오르기",
+          effectType: "attack",
+          useType: "countdown",
+          diceStat: "any",
+          countdownMax: 4,
+          countdownCur: 4,
+          power: 3,
+          fixedPowerOnly: true,
+          desc: "[발동] 대상에게 3 물리 피해.",
+        },
+        {
+          name: "깨물기",
+          effectType: "attack",
+          useType: "set",
+          diceStat: "any",
+          countdownMax: 0,
+          countdownCur: 0,
+          power: 0,
+          maxDiceValue: 2,
+          desc: "[격발] 대상에게 (세트된 값) 만큼 물리 피해. (2 이하 주사위만 사용 가능)",
+        },
+      ],
+    },
+  };
+
+  function createEnemyPresetMarker(presetKey, x = 50, y = 50) {
+    const preset = ENEMY_PRESETS[presetKey];
+    if (!preset) return null;
+    const baseSheet = createDefaultSheet();
+    const sheet = {
+      ...baseSheet,
+      hp: preset.hp,
+      maxHp: preset.maxHp,
+      ap: preset.ap,
+      enemyCategory: preset.enemyCategory,
+      passives: preset.passives.map((p) => ({ ...p })),
+      skills: preset.skills.map((s) => ({ ...s })),
+    };
+    const sameCount = state.mapState.markers.filter((m) =>
+      m.name.startsWith(presetKey)
+    ).length;
+    const displayName =
+      sameCount > 0 ? `${presetKey} ${sameCount + 1}` : presetKey;
+    const id = `mk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const marker = {
+      id,
+      name: displayName,
+      role: "enemy",
+      enemyType: preset.enemyType,
+      enemySheet: sheet,
+      linkedTarget: "",
+      imageData: "",
+      x,
+      y,
+      size: 48,
+    };
+    state.mapState.markers.push(marker);
+    return marker;
+  }
 
   function createDefaultSheet() {
     return {
@@ -1217,6 +1351,20 @@
     renderMap();
     renderCharacterSheet();
     syncMapToAll();
+  });
+
+  btnSpawnEnemyPreset.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const presetKey = enemyPresetSelect.value;
+    const offset = (state.mapState.markers.length % 5) * 6;
+    const marker = createEnemyPresetMarker(presetKey, 45 + offset, 45 + offset);
+    if (!marker) return;
+    state.selectedMarkerId = marker.id;
+    state.selectedSheetKey = `enemy:${marker.id}`;
+    renderMap();
+    renderCharacterSheet();
+    syncMapToAll();
+    hostLogAndBroadcast(`적 프리셋 [${marker.name}]이(가) 맵에 소환되었습니다.`);
   });
 
   selectedMarkerSize.addEventListener("input", () => {
@@ -2964,6 +3112,15 @@
       ) {
         return;
       }
+      if (
+        Number(skill.maxDiceValue) > 0 &&
+        dice.value > Number(skill.maxDiceValue)
+      ) {
+        hostLogAndBroadcast(
+          `✖ [${skill.name}]에는 ${skill.maxDiceValue} 이하의 주사위만 세트할 수 있습니다. (선택된 눈: ${dice.value})`
+        );
+        return;
+      }
       usedDiceVal = dice.value;
       uState.dicePool.splice(diceIdx, 1);
     }
@@ -2977,8 +3134,12 @@
         hostLogAndBroadcast(
           `⚡ ${actorName}의 [${skill.name}] 카운트다운 완료(${nextCd} ≤ 0)! 효과 발동 & 수치 ${maxCd}로 초기화!`
         );
-        if (effectType === "attack" && targetKey) {
-          applyDamageToUnit(targetKey, usedDiceVal + power);
+        if (skill.specialEffect === "retreat") {
+          uState.retreated = true;
+          hostLogAndBroadcast(`💨 ${actorName}이(가) 전장에서 퇴각했습니다!`);
+        } else if (effectType === "attack" && targetKey) {
+          const dmg = skill.fixedPowerOnly ? power : usedDiceVal + power;
+          applyDamageToUnit(targetKey, dmg);
         } else if (effectType === "skill" && power > 0) {
           sheet.shield = (Number(sheet.shield) || 0) + power;
           saveUnitSheet(actorKey, sheet);
@@ -3002,7 +3163,30 @@
       hostLogAndBroadcast(
         `⚔ ${actorName}의 [${skill.name}] 발동!${useType === "set" ? ` (주사위 ${usedDiceVal})` : ""}${skill.desc ? ` — ${skill.desc}` : ""}`
       );
-      if (effectType === "attack" && targetKey && totalPower > 0) {
+      if (skill.specialEffect === "evolve-spreader") {
+        sheet.hp = 0;
+        saveUnitSheet(actorKey, sheet);
+        const actorEntry = getSheetEntryByKey(actorKey);
+        const sx = actorEntry?.marker?.x ?? 50;
+        const sy = actorEntry?.marker?.y ?? 50;
+        const spawned = createEnemyPresetMarker("확산자", sx, sy);
+        if (spawned) {
+          const spawnedKey = `enemy:${spawned.id}`;
+          state.battle.enemies.push(spawnedKey);
+          if (state.battle.phase === "enemy") {
+            state.battle.turnOrder.push(spawnedKey);
+            state.battle.unitStates[spawnedKey] = {
+              dicePool: rollD6PoolForEnemy(spawnedKey),
+              usedSkills: [],
+              guarding: false,
+              actionsUsed: 0,
+            };
+          }
+          hostLogAndBroadcast(
+            `🦋 ${actorName}이(가) 사망하고 [${spawned.name}] 1체를 소환했습니다!`
+          );
+        }
+      } else if (effectType === "attack" && targetKey && totalPower > 0) {
         applyDamageToUnit(targetKey, totalPower);
       } else if (effectType === "skill" && totalPower > 0) {
         sheet.shield = (Number(sheet.shield) || 0) + totalPower;
@@ -3498,6 +3682,21 @@
         ? "전투가 시작되었습니다! (적의 기습!)"
         : "전투가 시작되었습니다!"
     );
+
+    // [전투 시작] 패시브 처리 (예: 꿈틀거리는 동화자 '준비')
+    state.battle.enemies.forEach((enemyKey) => {
+      const sheet = { ...getUnitSheet(enemyKey) };
+      const hasPrep = (sheet.passives || []).some((p) => p.name === "준비");
+      if (hasPrep) {
+        const d6 = Math.floor(Math.random() * 6) + 1;
+        sheet.shield = (Number(sheet.shield) || 0) + d6;
+        saveUnitSheet(enemyKey, sheet);
+        hostLogAndBroadcast(
+          `🛡 [준비] ${getUnitDisplayName(enemyKey)}: D6(${d6}) → 즉시 '몸 말기' 발동! (방어도 +${d6})`
+        );
+      }
+    });
+
     startBattlePhase(firstPhase);
   });
 
