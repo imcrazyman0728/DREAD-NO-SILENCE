@@ -49,6 +49,43 @@
   const btnTriggerOmen = document.getElementById("btn-trigger-omen");
   const omenBanner = document.getElementById("omen-banner");
   const btnTriggerBoss = document.getElementById("btn-trigger-boss");
+  const btnOpenBattleMenu = document.getElementById("btn-open-battle-menu");
+  const mapCard = document.getElementById("map-card");
+  const battleCard = document.getElementById("battle-card");
+  const battleBgmStatus = document.getElementById("battle-bgm-status");
+  const battleRoundPill = document.getElementById("battle-round-pill");
+  const battleTurnPill = document.getElementById("battle-turn-pill");
+  const btnBattleMute = document.getElementById("btn-battle-mute");
+  const btnEndBattle = document.getElementById("btn-end-battle");
+  const battleEnemyList = document.getElementById("battle-enemy-list");
+  const battleAllyList = document.getElementById("battle-ally-list");
+  const battleDicePool = document.getElementById("battle-dice-pool");
+  const battleTurnControls = document.getElementById("battle-turn-controls");
+  const btnBattleSkillMode = document.getElementById("btn-battle-skill-mode");
+  const btnBattleAct = document.getElementById("btn-battle-act");
+  const btnBattleGuard = document.getElementById("btn-battle-guard");
+  const btnBattleFlee = document.getElementById("btn-battle-flee");
+  const btnBattleEndTurn = document.getElementById("btn-battle-end-turn");
+  const battleSkillBox = document.getElementById("battle-skill-box");
+  const battleSkillSelect = document.getElementById("battle-skill-select");
+  const battleTargetSelect = document.getElementById("battle-target-select");
+  const btnExecBattleSkill = document.getElementById("btn-exec-battle-skill");
+  const battleGmBar = document.getElementById("battle-gm-bar");
+  const battleGmTarget = document.getElementById("battle-gm-target");
+  const battleGmDmg = document.getElementById("battle-gm-dmg");
+  const btnGmDealDmg = document.getElementById("btn-gm-deal-dmg");
+  const btnGmCounter = document.getElementById("btn-gm-counter");
+  const battleSetupModal = document.getElementById("battle-setup-modal");
+  const btnCloseBattleModal = document.getElementById("btn-close-battle-modal");
+  const battleSetupForm = document.getElementById("battle-setup-form");
+  const battlePickAllies = document.getElementById("battle-pick-allies");
+  const battlePickEnemies = document.getElementById("battle-pick-enemies");
+  const battleBgmUrl = document.getElementById("battle-bgm-url");
+  const battleBgmStart = document.getElementById("battle-bgm-start");
+  const battleBgmEnd = document.getElementById("battle-bgm-end");
+  const battleAmbush = document.getElementById("battle-ambush");
+  const battleNoEscape = document.getElementById("battle-no-escape");
+  const battleSetupError = document.getElementById("battle-setup-error");
   const bossIntroOverlay = document.getElementById("boss-intro-overlay");
   const bossBanner = document.getElementById("boss-banner");
   const bossWarningTop = document.getElementById("boss-warning-top");
@@ -84,12 +121,18 @@
   const passiveListEl = document.getElementById("passive-list");
   const skillAddForm = document.getElementById("skill-add-form");
   const skillNameInput = document.getElementById("skill-name-input");
+  const skillEffectType = document.getElementById("skill-effect-type");
+  const skillUseType = document.getElementById("skill-use-type");
+  const skillDiceStat = document.getElementById("skill-dice-stat");
+  const skillCountdownMax = document.getElementById("skill-countdown-max");
+  const skillPowerInput = document.getElementById("skill-power-input");
   const skillDescInput = document.getElementById("skill-desc-input");
   const btnAddSkill = document.getElementById("btn-add-skill");
   const skillListEl = document.getElementById("skill-list");
   const sheetSectionInfo = document.getElementById("sheet-section-info");
   const sheetSectionStats = document.getElementById("sheet-section-stats");
   const sheetSectionSan = document.getElementById("sheet-section-san");
+  const sheetSectionEnemy = document.getElementById("sheet-section-enemy");
   const sheetInputs = Array.from(document.querySelectorAll("[data-sheet-field]"));
 
   const mapReadonlyBadge = document.getElementById("map-readonly-badge");
@@ -182,7 +225,45 @@
     contextMarkerId: null,
     slowModeSeconds: 0,
     lastPlayerActionAt: 0,
+    battle: {
+      active: false,
+      round: 1,
+      phase: "ally",
+      turnOrder: [],
+      turnIndex: 0,
+      noEscape: false,
+      allies: [],
+      enemies: [],
+      unitStates: {},
+      bgm: { videoId: "", startSec: 0, endSec: 0 },
+    },
+    selectedBattleDiceId: null,
+    battleMuted: false,
   };
+
+  const ENEMY_EXP_TABLE = {
+    보균체: 1,
+    감염체: 2,
+    구조체: 5,
+    인간: 7,
+    "B. P. W 발현자": 8,
+    기둥: 10,
+    "콜로니 코어": 15,
+    우수종: 20,
+  };
+
+  const LEVEL_TABLE = [
+    { level: 1, exp: 3, statPoints: 1, label: "스탯 포인트 +1" },
+    { level: 2, exp: 5, maxSan: 2, label: "최대 정신력 +2" },
+    { level: 3, exp: 7, label: "신규 스킬 습득" },
+    { level: 4, exp: 10, statPoints: 2, label: "스탯 포인트 +2" },
+    { level: 5, exp: 12, maxSan: 3, label: "최대 정신력 +3" },
+    { level: 6, exp: 15, label: "신규 스킬 습득" },
+    { level: 7, exp: 18, statPoints: 3, label: "스탯 포인트 +3" },
+    { level: 8, exp: 20, maxSan: 5, label: "최대 정신력 +5" },
+    { level: 9, exp: 25, label: "신규 스킬 습득" },
+    { level: 10, exp: 30, label: "무기 숙달 스킬 습득" },
+  ];
 
   function createDefaultSheet() {
     return {
@@ -197,6 +278,15 @@
       maxHp: 20,
       san: 20,
       maxSan: 20,
+      level: 0,
+      exp: 0,
+      statPoints: 0,
+      shield: 0,
+      imminentDeath: 0,
+      infection: 0,
+      statuses: "",
+      enemyCategory: "보균체",
+      ap: 2,
       passives: [],
       skills: [],
     };
@@ -205,16 +295,47 @@
   function sanitizeSheetPatch(patch) {
     const clean = {};
     if (!patch || typeof patch !== "object") return clean;
-    const textFields = ["gender", "job", "birthAndAge", "personality"];
-    const numFields = ["str", "wis", "agi", "hp", "maxHp", "san", "maxSan"];
+    const textFields = [
+      "gender",
+      "job",
+      "birthAndAge",
+      "personality",
+      "statuses",
+      "enemyCategory",
+    ];
+    const numFields = [
+      "str",
+      "wis",
+      "agi",
+      "hp",
+      "maxHp",
+      "san",
+      "maxSan",
+      "level",
+      "exp",
+      "statPoints",
+      "shield",
+      "imminentDeath",
+      "infection",
+      "ap",
+    ];
 
     textFields.forEach((key) => {
-      if (key in patch) clean[key] = String(patch[key] ?? "").slice(0, 80);
+      if (key in patch) clean[key] = String(patch[key] ?? "").slice(0, 100);
     });
     numFields.forEach((key) => {
       if (key in patch) {
-        const num = Number(patch[key]);
-        clean[key] = Number.isFinite(num) ? Math.trunc(num) : 0;
+        let num = Number(patch[key]);
+        num = Number.isFinite(num) ? Math.trunc(num) : 0;
+        if (key === "infection") num = Math.max(0, Math.min(3, num));
+        if (key === "ap") num = Math.max(1, Math.min(10, num));
+        if (key === "level") num = Math.max(0, Math.min(10, num));
+        if (
+          ["exp", "statPoints", "shield", "imminentDeath"].includes(key)
+        ) {
+          num = Math.max(0, num);
+        }
+        clean[key] = num;
       }
     });
     return clean;
@@ -257,7 +378,8 @@
   }
 
   function isPlayerDead(slot) {
-    return Number(slot?.sheet?.hp) <= 0;
+    const sheet = slot?.sheet;
+    return Number(sheet?.hp) <= 0 || Number(sheet?.infection) >= 3;
   }
 
   function isMyCharacterDead() {
@@ -470,6 +592,7 @@
     state.mapView = { panX: 0, panY: 0, rotation: 0, zoom: 1 };
     markerImgStatus.textContent = "기본 아이콘";
     renderMap();
+    renderBattleArena();
   }
 
   // === Tactical Map & Markers (GM Only Edit) ===
@@ -1222,6 +1345,7 @@
     sheetSectionInfo.classList.toggle("hidden", isParasite);
     sheetSectionStats.classList.toggle("hidden", isParasite);
     sheetSectionSan.classList.toggle("hidden", isParasite);
+    sheetSectionEnemy.classList.toggle("hidden", !isEnemy);
 
     sheetReadonlyBadge.classList.toggle("hidden", canEdit);
     passiveAddForm.classList.toggle("hidden", !canEdit);
@@ -1285,10 +1409,40 @@
       const nameDiv = document.createElement("div");
       nameDiv.className = "trait-item-name";
       nameDiv.textContent = item.name;
+      info.appendChild(nameDiv);
+
+      if (kind === "skills" && (item.effectType || item.useType)) {
+        const meta = document.createElement("div");
+        meta.className = "skill-meta-tags";
+        const effMap = { attack: "공격형", skill: "스킬형", util: "유틸형" };
+        const useMap = {
+          set: "세트",
+          countdown: `카운트다운(${item.countdownCur ?? item.countdownMax ?? 8}/${item.countdownMax ?? 8})`,
+          instant: "즉발",
+        };
+        const statMap = { str: "힘", wis: "지력", agi: "민첩", any: "무관" };
+        const tags = [
+          effMap[item.effectType] || "공격형",
+          useMap[item.useType] || "즉발",
+        ];
+        if (item.useType !== "instant") {
+          tags.push(`주사위: ${statMap[item.diceStat] || "무관"}`);
+        }
+        if (Number(item.power) > 0) {
+          tags.push(`고정치 +${item.power}`);
+        }
+        tags.forEach((t) => {
+          const sp = document.createElement("span");
+          sp.className = "unit-mini-badge";
+          sp.textContent = t;
+          meta.appendChild(sp);
+        });
+        info.appendChild(meta);
+      }
+
       const descDiv = document.createElement("div");
       descDiv.className = "trait-item-desc";
       descDiv.textContent = item.desc || "-";
-      info.appendChild(nameDiv);
       info.appendChild(descDiv);
       li.appendChild(info);
 
@@ -1321,7 +1475,23 @@
     const list = Array.isArray(currentSheet[kind])
       ? [...currentSheet[kind]]
       : [];
-    list.push({ name, desc });
+
+    if (kind === "skills") {
+      const useType = skillUseType.value || "set";
+      const cdMax = Math.max(1, Number(skillCountdownMax.value) || 8);
+      list.push({
+        name,
+        desc,
+        effectType: skillEffectType.value || "attack",
+        useType,
+        diceStat: useType === "instant" ? "any" : skillDiceStat.value || "str",
+        countdownMax: useType === "countdown" ? cdMax : 0,
+        countdownCur: useType === "countdown" ? cdMax : 0,
+        power: Math.max(0, Number(skillPowerInput.value) || 0),
+      });
+    } else {
+      list.push({ name, desc });
+    }
 
     if (target.marker) {
       target.marker.enemySheet = { ...currentSheet, [kind]: list };
@@ -1356,6 +1526,12 @@
       syncRosterToAll();
     }
   }
+
+  skillUseType.addEventListener("change", () => {
+    const u = skillUseType.value;
+    skillCountdownMax.classList.toggle("hidden", u !== "countdown");
+    skillDiceStat.classList.toggle("hidden", u === "instant");
+  });
 
   btnAddPassive.addEventListener("click", () =>
     addTrait("passives", passiveNameInput, passiveDescInput)
@@ -1674,6 +1850,7 @@
     renderRoster();
     renderCharacterSheet();
     updateDeadStateUI();
+    if (state.battle.active) renderBattleArena();
     const publicSlots = state.slots.map(({ name, connected, sheet }) => ({
       name,
       connected,
@@ -1762,6 +1939,7 @@
           npcs: state.npcs,
           mapState: state.mapState,
           slowModeSeconds: state.slowModeSeconds,
+          battle: state.battle,
         });
 
         syncRosterToAll();
@@ -1831,6 +2009,8 @@
           imageData,
         });
         broadcast(packet);
+      } else if (data.type === "battle-action") {
+        handlePlayerBattleAction(authenticatedSlot, data);
       } else if (data.type === "dice") {
         if (isPlayerDead(authenticatedSlot)) {
           conn.send({
@@ -1979,10 +2159,14 @@
           state.slots = data.slots;
           if (Array.isArray(data.npcs)) state.npcs = data.npcs;
           if (data.mapState) state.mapState = data.mapState;
+          if (data.battle) state.battle = data.battle;
           state.slowModeSeconds = Number(data.slowModeSeconds) || 0;
           setBadge("online", "접속됨");
           enterRoomView();
           renderRoster();
+          if (state.battle.active && state.battle.bgm?.videoId) {
+            startBattleBgm(state.battle.bgm);
+          }
           appendLog({
             kind: "system",
             text: `"${state.myName}" 플레이어로 세션에 입장했습니다.`,
@@ -2000,11 +2184,13 @@
           renderCharacterSheet();
           renderMap();
           updateDeadStateUI();
+          if (state.battle.active) renderBattleArena();
         } else if (data.type === "map-sync") {
           if (data.mapState) {
             state.mapState = data.mapState;
             renderMap();
             renderCharacterSheet();
+            if (state.battle.active) renderBattleArena();
           }
         } else if (data.type === "system") {
           appendLog({ kind: "system", text: data.text });
@@ -2029,7 +2215,9 @@
             text: data.text,
             imageData: data.imageData,
           });
-        } else if (data.type === "dice") {
+        } else if (data.type === "battle-action") {
+        handlePlayerBattleAction(authenticatedSlot, data);
+      } else if (data.type === "dice") {
           appendLog({
             kind: "dice",
             sender: data.sender,
@@ -2050,6 +2238,23 @@
           triggerOmenEffect();
         } else if (data.type === "boss-intro-trigger") {
           triggerBossIntro();
+        } else if (data.type === "battle-start") {
+          if (data.battle) {
+            state.battle = data.battle;
+            renderBattleArena();
+            if (state.battle.bgm?.videoId) {
+              startBattleBgm(state.battle.bgm);
+            }
+          }
+        } else if (data.type === "battle-sync") {
+          if (data.battle) {
+            state.battle = data.battle;
+            renderBattleArena();
+          }
+        } else if (data.type === "battle-end") {
+          state.battle.active = false;
+          stopBattleBgm();
+          renderBattleArena();
         } else if (data.type === "session-restore") {
           applyRestoredSession(data.session);
         } else if (data.type === "log-import") {
@@ -2135,26 +2340,61 @@
     });
   });
 
-  // YouTube IFrame Player for Omen Effect
+  // YouTube IFrame Player for Omen Effect & Battle BGM
   let ytPlayer = null;
+  let battleYtPlayer = null;
+  let battleBgmLoopTimer = null;
   let omenFadeStartTimer = null;
   let omenFadeInterval = null;
   let omenHideTimer = null;
 
   function initYouTubeOmenPlayer() {
-    if (ytPlayer || !window.YT || !window.YT.Player) return;
-    ytPlayer = new window.YT.Player("omen-yt-player", {
-      height: "1",
-      width: "1",
-      videoId: "NEhOvYGAwzk",
-      playerVars: {
-        autoplay: 0,
-        controls: 0,
-        disablekb: 1,
-        fs: 0,
-        rel: 0,
-      },
-    });
+    if (!window.YT || !window.YT.Player) return;
+    if (!ytPlayer) {
+      ytPlayer = new window.YT.Player("omen-yt-player", {
+        height: "1",
+        width: "1",
+        videoId: "NEhOvYGAwzk",
+        playerVars: {
+          autoplay: 0,
+          controls: 0,
+          disablekb: 1,
+          fs: 0,
+          rel: 0,
+        },
+      });
+    }
+    if (!battleYtPlayer) {
+      battleYtPlayer = new window.YT.Player("battle-yt-player", {
+        height: "1",
+        width: "1",
+        playerVars: {
+          autoplay: 0,
+          controls: 0,
+          disablekb: 1,
+          fs: 0,
+          rel: 0,
+        },
+        events: {
+          onReady: () => {
+            if (state.battle.active && state.battle.bgm?.videoId) {
+              startBattleBgm(state.battle.bgm);
+            }
+          },
+          onStateChange: (ev) => {
+            if (
+              ev.data === window.YT.PlayerState.ENDED &&
+              state.battle.active &&
+              state.battle.bgm?.videoId
+            ) {
+              const startSec = Number(state.battle.bgm.startSec) || 0;
+              battleYtPlayer.seekTo(startSec, true);
+              battleYtPlayer.playVideo();
+            }
+          },
+        },
+      });
+    }
   }
 
   window.onYouTubeIframeAPIReady = initYouTubeOmenPlayer;
@@ -2356,6 +2596,951 @@
     if (!state.isHost) return;
     triggerBossIntro();
     broadcast({ type: "boss-intro-trigger" });
+  });
+
+  // === Battle Mode & Section-Looping YouTube BGM ===
+  function parseYouTubeVideoId(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    if (/^[a-zA-Z0-9_-]{11}$/.test(raw)) return raw;
+    try {
+      const u = new URL(raw);
+      if (u.hostname.includes("youtu.be")) {
+        return u.pathname.replace("/", "").slice(0, 11);
+      }
+      const v = u.searchParams.get("v");
+      if (v) return v.slice(0, 11);
+      const parts = u.pathname.split("/").filter(Boolean);
+      const idx = parts.findIndex((p) => p === "embed" || p === "shorts" || p === "live");
+      if (idx !== -1 && parts[idx + 1]) return parts[idx + 1].slice(0, 11);
+    } catch {}
+    return "";
+  }
+
+  function parseTimeToSeconds(val) {
+    const str = String(val || "").trim();
+    if (!str) return 0;
+    if (/^\d+(\.\d+)?$/.test(str)) return Math.max(0, Number(str));
+    const parts = str.split(":").map((p) => Number(p));
+    if (parts.some((n) => Number.isNaN(n) || n < 0)) return 0;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return 0;
+  }
+
+  function stopBattleBgm() {
+    if (battleBgmLoopTimer) {
+      clearInterval(battleBgmLoopTimer);
+      battleBgmLoopTimer = null;
+    }
+    if (battleYtPlayer && typeof battleYtPlayer.stopVideo === "function") {
+      try {
+        battleYtPlayer.stopVideo();
+      } catch {}
+    }
+    battleBgmStatus.classList.add("hidden");
+    btnBattleMute.classList.add("hidden");
+  }
+
+  function startBattleBgm(bgm) {
+    stopBattleBgm();
+    if (!bgm || !bgm.videoId) return;
+
+    const startSec = Math.max(0, Number(bgm.startSec) || 0);
+    const endSec = Math.max(0, Number(bgm.endSec) || 0);
+    const hasSectionLoop = endSec > startSec;
+
+    battleBgmStatus.textContent = hasSectionLoop
+      ? `BGM 구간 루프 (${startSec}s ~ ${endSec}s)`
+      : "BGM 재생 중";
+    battleBgmStatus.classList.remove("hidden");
+    btnBattleMute.classList.remove("hidden");
+    btnBattleMute.textContent = state.battleMuted ? "음소거 해제" : "음소거";
+
+    if (battleYtPlayer && typeof battleYtPlayer.loadVideoById === "function") {
+      try {
+        battleYtPlayer.setVolume(state.battleMuted ? 0 : 75);
+        battleYtPlayer.loadVideoById({
+          videoId: bgm.videoId,
+          startSeconds: startSec,
+        });
+      } catch {}
+    }
+
+    if (hasSectionLoop) {
+      battleBgmLoopTimer = setInterval(() => {
+        if (!state.battle.active || !battleYtPlayer) return;
+        if (typeof battleYtPlayer.getCurrentTime !== "function") return;
+        try {
+          const cur = battleYtPlayer.getCurrentTime();
+          if (cur >= endSec) {
+            battleYtPlayer.seekTo(startSec, true);
+          }
+        } catch {}
+      }, 250);
+    }
+  }
+
+  btnBattleMute.addEventListener("click", () => {
+    state.battleMuted = !state.battleMuted;
+    btnBattleMute.textContent = state.battleMuted ? "음소거 해제" : "음소거";
+    if (battleYtPlayer && typeof battleYtPlayer.setVolume === "function") {
+      try {
+        battleYtPlayer.setVolume(state.battleMuted ? 0 : 75);
+      } catch {}
+    }
+  });
+
+  function getUnitDisplayName(key) {
+    const entry = getSheetEntryByKey(key);
+    if (!entry) return key;
+    return entry.marker ? entry.marker.name : entry.entity.name;
+  }
+
+  function getUnitSheet(key) {
+    const entry = getSheetEntryByKey(key);
+    if (!entry) return createDefaultSheet();
+    return entry.marker?.enemySheet || entry.entity?.sheet || createDefaultSheet();
+  }
+
+  function saveUnitSheet(key, nextSheet) {
+    const entry = getSheetEntryByKey(key);
+    if (!entry) return;
+    if (entry.marker) {
+      entry.marker.enemySheet = nextSheet;
+    } else if (entry.entity) {
+      entry.entity.sheet = nextSheet;
+    }
+  }
+
+  function isUnitIncapacitated(key) {
+    const sheet = getUnitSheet(key);
+    const uState = state.battle.unitStates?.[key];
+    return Number(sheet.hp) <= 0 || Number(sheet.infection) >= 3 || Boolean(uState?.retreated);
+  }
+
+  function rollD6PoolForAlly(key) {
+    const sheet = getUnitSheet(key);
+    const counts = {
+      str: Math.max(0, Math.floor((Number(sheet.str) || 0) / 5)),
+      wis: Math.max(0, Math.floor((Number(sheet.wis) || 0) / 5)),
+      agi: Math.max(0, Math.floor((Number(sheet.agi) || 0) / 5)),
+    };
+    const pool = [];
+    ["str", "wis", "agi"].forEach((stat) => {
+      for (let i = 0; i < counts[stat]; i++) {
+        pool.push({
+          id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          stat,
+          value: Math.floor(Math.random() * 6) + 1,
+        });
+      }
+    });
+    return pool;
+  }
+
+  function rollD6PoolForEnemy(key) {
+    const sheet = getUnitSheet(key);
+    const ap = Math.max(1, Number(sheet.ap) || 2);
+    const pool = [];
+    for (let i = 0; i < ap; i++) {
+      pool.push({
+        id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        stat: "any",
+        value: Math.floor(Math.random() * 6) + 1,
+      });
+    }
+    return pool;
+  }
+
+  function hostLogAndBroadcast(text, kind = "system") {
+    appendLog({ kind, text });
+    broadcast({ type: kind, text });
+  }
+
+  function syncBattleStateToAll() {
+    renderBattleArena();
+    broadcast({ type: "battle-sync", battle: state.battle });
+  }
+
+  function startBattlePhase(phase) {
+    if (!state.isHost || !state.battle.active) return;
+    state.battle.phase = phase;
+    state.battle.turnIndex = 0;
+
+    if (phase === "ally") {
+      const aliveAllies = state.battle.allies.filter((k) => !isUnitIncapacitated(k));
+      aliveAllies.sort((a, b) => (Number(getUnitSheet(b).agi) || 0) - (Number(getUnitSheet(a).agi) || 0));
+      state.battle.turnOrder = aliveAllies;
+
+      aliveAllies.forEach((key) => {
+        const pool = rollD6PoolForAlly(key);
+        state.battle.unitStates[key] = {
+          ...(state.battle.unitStates[key] || {}),
+          dicePool: pool,
+          usedSkills: [],
+          guarding: false,
+          actionsUsed: 0,
+        };
+        const summary = pool.length > 0
+          ? pool.map((d) => `${({ str: "힘", wis: "지력", agi: "민첩" })[d.stat]} ${d.value}`).join(", ")
+          : "주사위 없음";
+        hostLogAndBroadcast(`[라운드 ${state.battle.round}] ${getUnitDisplayName(key)} 턴 주사위: ${summary}`);
+      });
+    } else {
+      const aliveEnemies = state.battle.enemies.filter((k) => !isUnitIncapacitated(k));
+      state.battle.turnOrder = aliveEnemies;
+      aliveEnemies.forEach((key) => {
+        const pool = rollD6PoolForEnemy(key);
+        state.battle.unitStates[key] = {
+          ...(state.battle.unitStates[key] || {}),
+          dicePool: pool,
+          usedSkills: [],
+          guarding: false,
+          actionsUsed: 0,
+        };
+        const summary = pool.map((d) => d.value).join(", ");
+        hostLogAndBroadcast(`[적 턴] ${getUnitDisplayName(key)} 행동력(${pool.length}) 주사위: ${summary}`);
+      });
+    }
+
+    const activeKey = state.battle.turnOrder[0];
+    if (activeKey) {
+      hostLogAndBroadcast(`▶ ${getUnitDisplayName(activeKey)}의 차례입니다.`);
+    }
+    syncBattleStateToAll();
+  }
+
+  function advanceBattleTurn() {
+    if (!state.isHost || !state.battle.active) return;
+    let nextIdx = state.battle.turnIndex + 1;
+    while (
+      nextIdx < state.battle.turnOrder.length &&
+      isUnitIncapacitated(state.battle.turnOrder[nextIdx])
+    ) {
+      nextIdx++;
+    }
+
+    if (nextIdx >= state.battle.turnOrder.length) {
+      if (state.battle.phase === "ally") {
+        startBattlePhase("enemy");
+      } else {
+        state.battle.round += 1;
+        startBattlePhase("ally");
+      }
+      return;
+    }
+
+    state.battle.turnIndex = nextIdx;
+    const activeKey = state.battle.turnOrder[nextIdx];
+    hostLogAndBroadcast(`▶ ${getUnitDisplayName(activeKey)}의 차례입니다.`);
+    syncBattleStateToAll();
+  }
+
+  function applyDamageToUnit(targetKey, rawDamage) {
+    if (!state.isHost) return;
+    const dmg = Math.max(0, Math.trunc(Number(rawDamage) || 0));
+    if (dmg <= 0) return;
+
+    const sheet = { ...getUnitSheet(targetKey) };
+    const name = getUnitDisplayName(targetKey);
+    const shield = Math.max(0, Number(sheet.shield) || 0);
+    const absorbed = Math.min(shield, dmg);
+    const rem = dmg - absorbed;
+    sheet.shield = shield - absorbed;
+
+    const isPlayerUnit = targetKey.startsWith("player:");
+    const prevHp = Number(sheet.hp) || 0;
+
+    if (isPlayerUnit) {
+      if (prevHp > 0) {
+        if (prevHp - rem <= 0) {
+          const excess = rem - prevHp;
+          sheet.hp = 0;
+          sheet.imminentDeath = (Number(sheet.imminentDeath) || 0) + excess;
+          hostLogAndBroadcast(
+            `${name}에게 ${dmg} 피해 (방어도 ${absorbed} 흡수)! 체력이 0이 되어 쓰러졌습니다. (임박한 죽음 +${excess} → ${sheet.imminentDeath})`
+          );
+        } else {
+          sheet.hp = prevHp - rem;
+          hostLogAndBroadcast(
+            `${name}에게 ${dmg} 피해${absorbed > 0 ? ` (방어도 ${absorbed} 흡수)` : ""} → 남은 체력 ${sheet.hp}/${sheet.maxHp}`
+          );
+        }
+      } else if (rem > 0) {
+        sheet.imminentDeath = (Number(sheet.imminentDeath) || 0) + rem;
+        const roll = Math.floor(Math.random() * 20) + 1;
+        hostLogAndBroadcast(
+          `쓰러진 ${name} 피격! 임박한 죽음 +${rem} (총 ${sheet.imminentDeath}) → 감염 판정 d20 = ${roll}`
+        );
+        if (roll < sheet.imminentDeath) {
+          sheet.infection = Math.min(3, (Number(sheet.infection) || 0) + 1);
+          hostLogAndBroadcast(
+            `⚠ ${name}의 판정(${roll})이 임박한 죽음(${sheet.imminentDeath})보다 낮아 감염도 +1! (현재 ${sheet.infection}/3)`
+          );
+          if (sheet.infection >= 3) {
+            hostLogAndBroadcast(`☠ ${name}의 감염도가 3이 되어 사망했습니다!`);
+          }
+        } else {
+          hostLogAndBroadcast(`${name}은(는) 감염을 버텨냈습니다.`);
+        }
+      }
+    } else {
+      sheet.hp = Math.max(0, prevHp - rem);
+      hostLogAndBroadcast(
+        `${name}에게 ${dmg} 피해${absorbed > 0 ? ` (방어도 ${absorbed} 흡수)` : ""} → 남은 체력 ${sheet.hp}/${sheet.maxHp}`
+      );
+      if (prevHp > 0 && sheet.hp <= 0) {
+        hostLogAndBroadcast(`✦ ${name} 처치!`);
+      }
+    }
+
+    saveUnitSheet(targetKey, sheet);
+    syncRosterToAll();
+    syncMapToAll();
+    syncBattleStateToAll();
+  }
+
+  function awardExpAndCheckLevelUp(slot, gainedExp) {
+    if (!slot || gainedExp <= 0) return;
+    const sheet = slot.sheet;
+    sheet.exp = (Number(sheet.exp) || 0) + gainedExp;
+    hostLogAndBroadcast(`${slot.name} 경험치 +${gainedExp} (누적 ${sheet.exp})`);
+
+    LEVEL_TABLE.forEach((row) => {
+      if ((Number(sheet.level) || 0) < row.level && sheet.exp >= row.exp) {
+        sheet.level = row.level;
+        if (row.statPoints) {
+          sheet.statPoints = (Number(sheet.statPoints) || 0) + row.statPoints;
+        }
+        if (row.maxSan) {
+          sheet.maxSan = (Number(sheet.maxSan) || 0) + row.maxSan;
+          sheet.san = (Number(sheet.san) || 0) + row.maxSan;
+        }
+        hostLogAndBroadcast(
+          `🎉 축하합니다! ${slot.name} 레벨 ${row.level} 달성! (${row.label})`
+        );
+      }
+    });
+  }
+
+  function executeUnitSkill(actorKey, skillIndex, diceId, targetKey, isCounter = false) {
+    if (!state.isHost) return;
+    const sheet = { ...getUnitSheet(actorKey) };
+    const skills = Array.isArray(sheet.skills) ? [...sheet.skills] : [];
+    const skill = skills[skillIndex];
+    if (!skill) return;
+
+    const uState = state.battle.unitStates[actorKey] || {
+      dicePool: [],
+      usedSkills: [],
+      actionsUsed: 0,
+    };
+
+    if (!isCounter && uState.usedSkills.includes(skillIndex)) {
+      return;
+    }
+
+    if (actorKey.startsWith("enemy:") && (uState.actionsUsed || 0) >= (Number(sheet.ap) || 2)) {
+      hostLogAndBroadcast(`${getUnitDisplayName(actorKey)}의 행동력이 모두 소진되었습니다.`);
+      return;
+    }
+
+    const useType = skill.useType || "instant";
+    const effectType = skill.effectType || "attack";
+    const power = Number(skill.power) || 0;
+    const actorName = getUnitDisplayName(actorKey);
+
+    let usedDiceVal = 0;
+    if (useType !== "instant") {
+      const diceIdx = (uState.dicePool || []).findIndex((d) => d.id === diceId);
+      if (diceIdx === -1) return;
+      const dice = uState.dicePool[diceIdx];
+      if (
+        skill.diceStat &&
+        skill.diceStat !== "any" &&
+        dice.stat !== "any" &&
+        dice.stat !== skill.diceStat
+      ) {
+        return;
+      }
+      usedDiceVal = dice.value;
+      uState.dicePool.splice(diceIdx, 1);
+    }
+
+    if (useType === "countdown") {
+      const maxCd = Math.max(1, Number(skill.countdownMax) || 8);
+      const nextCd = (Number(skill.countdownCur ?? maxCd)) - usedDiceVal;
+      if (nextCd <= 0) {
+        skill.countdownCur = maxCd;
+        uState.usedSkills.push(skillIndex);
+        hostLogAndBroadcast(
+          `⚡ ${actorName}의 [${skill.name}] 카운트다운 완료(${nextCd} ≤ 0)! 효과 발동 & 수치 ${maxCd}로 초기화!`
+        );
+        if (effectType === "attack" && targetKey) {
+          applyDamageToUnit(targetKey, usedDiceVal + power);
+        } else if (effectType === "skill" && power > 0) {
+          sheet.shield = (Number(sheet.shield) || 0) + power;
+          saveUnitSheet(actorKey, sheet);
+          hostLogAndBroadcast(`${actorName} 방어도 +${power} (현재 ${sheet.shield})`);
+        }
+      } else {
+        skill.countdownCur = nextCd;
+        hostLogAndBroadcast(
+          `⏳ ${actorName} [${skill.name}]에 주사위(${usedDiceVal}) 투입 → 남은 카운트다운: ${nextCd}`
+        );
+      }
+      skills[skillIndex] = skill;
+      sheet.skills = skills;
+      saveUnitSheet(actorKey, sheet);
+    } else {
+      if (!isCounter) uState.usedSkills.push(skillIndex);
+      if (actorKey.startsWith("enemy:")) {
+        uState.actionsUsed = (uState.actionsUsed || 0) + 1;
+      }
+      const totalPower = (useType === "set" ? usedDiceVal : 0) + power;
+      hostLogAndBroadcast(
+        `⚔ ${actorName}의 [${skill.name}] 발동!${useType === "set" ? ` (주사위 ${usedDiceVal})` : ""}${skill.desc ? ` — ${skill.desc}` : ""}`
+      );
+      if (effectType === "attack" && targetKey && totalPower > 0) {
+        applyDamageToUnit(targetKey, totalPower);
+      } else if (effectType === "skill" && totalPower > 0) {
+        sheet.shield = (Number(sheet.shield) || 0) + totalPower;
+        saveUnitSheet(actorKey, sheet);
+        hostLogAndBroadcast(`${actorName} 방어도 +${totalPower} (현재 ${sheet.shield})`);
+      }
+    }
+
+    state.battle.unitStates[actorKey] = uState;
+    syncRosterToAll();
+    syncMapToAll();
+    syncBattleStateToAll();
+  }
+
+  function handlePlayerBattleAction(slot, data) {
+    if (!state.isHost || !state.battle.active) return;
+    const playerKey = `player:${slot.name}`;
+    const activeKey = state.battle.turnOrder[state.battle.turnIndex];
+    if (activeKey !== playerKey) return;
+
+    if (data.action === "skill") {
+      executeUnitSkill(playerKey, Number(data.skillIndex), data.diceId, data.targetKey);
+    } else if (data.action === "act") {
+      const roll = rollDiceWithRig(20);
+      hostLogAndBroadcast(`🎲 ${slot.name} 행동 판정 d20 → ${roll}`);
+    } else if (data.action === "guard") {
+      state.battle.unitStates[playerKey] = {
+        ...(state.battle.unitStates[playerKey] || {}),
+        guarding: true,
+      };
+      hostLogAndBroadcast(`🛡 ${slot.name}이(가) 대비 태세에 들어갑니다.`);
+      advanceBattleTurn();
+    } else if (data.action === "flee") {
+      if (state.battle.noEscape) return;
+      const roll = rollDiceWithRig(20);
+      const agi = Number(slot.sheet?.agi) || 0;
+      const bonus = Math.floor(agi / 5);
+      const total = roll + bonus;
+      if (total >= 12) {
+        state.battle.unitStates[playerKey] = {
+          ...(state.battle.unitStates[playerKey] || {}),
+          retreated: true,
+        };
+        hostLogAndBroadcast(`💨 ${slot.name} 도주 판정 d20(${roll}) + 민첩보정(${bonus}) = ${total} → 도주 성공!`);
+        advanceBattleTurn();
+      } else {
+        hostLogAndBroadcast(`✖ ${slot.name} 도주 판정 d20(${roll}) + 민첩보정(${bonus}) = ${total} → 도주 실패!`);
+        advanceBattleTurn();
+      }
+    } else if (data.action === "end-turn") {
+      advanceBattleTurn();
+    }
+  }
+
+  function renderBattleUnitCards(keys, container, isEnemySide) {
+    container.innerHTML = "";
+    if (!Array.isArray(keys) || keys.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "muted";
+      empty.textContent = "참가자 없음";
+      container.appendChild(empty);
+      return;
+    }
+
+    const activeKey = state.battle.turnOrder?.[state.battle.turnIndex];
+
+    keys.forEach((key) => {
+      const entry = getSheetEntryByKey(key);
+      if (!entry) return;
+      const name = entry.marker ? entry.marker.name : entry.entity.name;
+      const sheet =
+        entry.marker?.enemySheet ||
+        entry.entity?.sheet ||
+        createDefaultSheet();
+      const uState = state.battle.unitStates?.[key] || {};
+      const hp = Number(sheet.hp) || 0;
+      const maxHp = Math.max(1, Number(sheet.maxHp) || 1);
+      const hpPct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
+      const isParasite = entry.kind === "enemy-parasite";
+      const dead = hp <= 0 || Number(sheet.infection) >= 3;
+      const isActiveTurn = activeKey === key;
+
+      const card = document.createElement("div");
+      card.className = `battle-unit-card${isEnemySide ? " is-enemy" : ""}${
+        dead ? " is-dead" : ""
+      }${isActiveTurn ? " is-active-turn" : ""}`;
+      card.title = "클릭하여 캐릭터 시트 보기";
+      card.addEventListener("click", () => {
+        state.selectedSheetKey = key;
+        renderCharacterSheet();
+      });
+
+      const nameEl = document.createElement("div");
+      nameEl.className = "battle-unit-name";
+      nameEl.textContent = uState.retreated
+        ? `${name} [도주]`
+        : dead
+        ? `${name} [쓰러짐]`
+        : name;
+      card.appendChild(nameEl);
+
+      const hpStat = document.createElement("div");
+      hpStat.className = "battle-unit-stat";
+      hpStat.innerHTML = `<span>HP</span><span>${hp} / ${sheet.maxHp}</span>`;
+      const hpBar = document.createElement("div");
+      hpBar.className = "battle-bar-track";
+      hpBar.innerHTML = `<div class="battle-bar-fill battle-bar-hp" style="width:${hpPct}%"></div>`;
+      card.appendChild(hpStat);
+      card.appendChild(hpBar);
+
+      if (!isParasite) {
+        const san = Number(sheet.san) || 0;
+        const maxSan = Math.max(1, Number(sheet.maxSan) || 1);
+        const sanPct = Math.max(0, Math.min(100, (san / maxSan) * 100));
+        const sanStat = document.createElement("div");
+        sanStat.className = "battle-unit-stat";
+        sanStat.innerHTML = `<span>SAN</span><span>${san} / ${sheet.maxSan}</span>`;
+        const sanBar = document.createElement("div");
+        sanBar.className = "battle-bar-track";
+        sanBar.innerHTML = `<div class="battle-bar-fill battle-bar-san" style="width:${sanPct}%"></div>`;
+        card.appendChild(sanStat);
+        card.appendChild(sanBar);
+      }
+
+      const badges = document.createElement("div");
+      badges.className = "battle-unit-badges";
+      if (Number(sheet.shield) > 0) {
+        badges.innerHTML += `<span class="unit-mini-badge is-shield">방어 ${sheet.shield}</span>`;
+      }
+      if (uState.guarding) {
+        badges.innerHTML += `<span class="unit-mini-badge is-guard">대비중</span>`;
+      }
+      if (Number(sheet.imminentDeath) > 0) {
+        badges.innerHTML += `<span class="unit-mini-badge is-danger">임박 ${sheet.imminentDeath}</span>`;
+      }
+      if (Number(sheet.infection) > 0) {
+        badges.innerHTML += `<span class="unit-mini-badge is-danger">감염 ${sheet.infection}/3</span>`;
+      }
+      if (badges.childElementCount > 0) {
+        card.appendChild(badges);
+      }
+
+      container.appendChild(card);
+    });
+  }
+
+  function renderBattleArena() {
+    const active = Boolean(state.battle.active);
+    mapCard.classList.toggle("hidden", active);
+    battleCard.classList.toggle("hidden", !active);
+    btnEndBattle.classList.toggle("hidden", !active || !state.isHost);
+    battleGmBar.classList.toggle("hidden", !active || !state.isHost);
+
+    if (!active) return;
+    renderBattleUnitCards(state.battle.enemies, battleEnemyList, true);
+    renderBattleUnitCards(state.battle.allies, battleAllyList, false);
+
+    const activeKey = state.battle.turnOrder?.[state.battle.turnIndex] || "";
+    const phaseLabel = state.battle.phase === "enemy" ? "적 턴" : "플레이어 턴";
+    battleRoundPill.textContent = `라운드 ${state.battle.round || 1} · ${phaseLabel}`;
+    battleTurnPill.textContent = activeKey
+      ? `차례: ${getUnitDisplayName(activeKey)}`
+      : "차례: 없음";
+
+    // Render active unit's dice pool
+    const uState = state.battle.unitStates?.[activeKey] || { dicePool: [] };
+    battleDicePool.innerHTML = "";
+    if (!uState.dicePool || uState.dicePool.length === 0) {
+      battleDicePool.innerHTML = `<span class="muted">남은 주사위 없음</span>`;
+      state.selectedBattleDiceId = null;
+    } else {
+      if (!uState.dicePool.some((d) => d.id === state.selectedBattleDiceId)) {
+        state.selectedBattleDiceId = uState.dicePool[0].id;
+      }
+      const statNames = { str: "힘", wis: "지력", agi: "민첩", any: "주사위" };
+      uState.dicePool.forEach((d) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = `dice-chip stat-${d.stat}${
+          state.selectedBattleDiceId === d.id ? " is-selected" : ""
+        }`;
+        chip.textContent = `${statNames[d.stat] || "주사위"} ${d.value}`;
+        chip.addEventListener("click", () => {
+          state.selectedBattleDiceId = d.id;
+          renderBattleArena();
+        });
+        battleDicePool.appendChild(chip);
+      });
+    }
+
+    const canAct =
+      state.isHost || activeKey === `player:${state.myName}`;
+    battleTurnControls.classList.toggle("hidden", !canAct);
+    btnBattleFlee.disabled = Boolean(state.battle.noEscape);
+
+    // Populate skill & target selectors for active unit
+    const activeSheet = getUnitSheet(activeKey);
+    const skills = Array.isArray(activeSheet.skills) ? activeSheet.skills : [];
+    battleSkillSelect.innerHTML = "";
+    if (skills.length === 0) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "(등록된 스킬 없음)";
+      battleSkillSelect.appendChild(opt);
+    } else {
+      skills.forEach((sk, idx) => {
+        const used = (uState.usedSkills || []).includes(idx);
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        opt.disabled = used;
+        opt.textContent = used ? `${sk.name} (사용됨)` : sk.name;
+        battleSkillSelect.appendChild(opt);
+      });
+    }
+
+    const targetPool =
+      state.battle.phase === "enemy"
+        ? state.battle.allies
+        : state.battle.enemies;
+    battleTargetSelect.innerHTML = "";
+    targetPool.forEach((k) => {
+      const opt = document.createElement("option");
+      opt.value = k;
+      opt.textContent = getUnitDisplayName(k);
+      battleTargetSelect.appendChild(opt);
+    });
+
+    if (state.isHost) {
+      battleGmTarget.innerHTML = "";
+      [...state.battle.enemies, ...state.battle.allies].forEach((k) => {
+        const opt = document.createElement("option");
+        opt.value = k;
+        opt.textContent = getUnitDisplayName(k);
+        battleGmTarget.appendChild(opt);
+      });
+    }
+  }
+
+  function sendOrExecBattleAction(payload) {
+    if (state.isHost) {
+      const activeKey = state.battle.turnOrder[state.battle.turnIndex];
+      if (!activeKey) return;
+      if (payload.action === "skill") {
+        executeUnitSkill(
+          activeKey,
+          Number(payload.skillIndex),
+          payload.diceId,
+          payload.targetKey
+        );
+      } else if (payload.action === "act") {
+        const roll = rollDiceWithRig(20);
+        hostLogAndBroadcast(`🎲 ${getUnitDisplayName(activeKey)} 행동 판정 d20 → ${roll}`);
+      } else if (payload.action === "guard") {
+        state.battle.unitStates[activeKey] = {
+          ...(state.battle.unitStates[activeKey] || {}),
+          guarding: true,
+        };
+        hostLogAndBroadcast(`🛡 ${getUnitDisplayName(activeKey)}이(가) 대비 태세에 들어갑니다.`);
+        advanceBattleTurn();
+      } else if (payload.action === "flee") {
+        if (state.battle.noEscape) return;
+        const roll = rollDiceWithRig(20);
+        const agi = Number(getUnitSheet(activeKey).agi) || 0;
+        const bonus = Math.floor(agi / 5);
+        const total = roll + bonus;
+        if (total >= 12) {
+          state.battle.unitStates[activeKey] = {
+            ...(state.battle.unitStates[activeKey] || {}),
+            retreated: true,
+          };
+          hostLogAndBroadcast(
+            `💨 ${getUnitDisplayName(activeKey)} 도주 판정 d20(${roll}) + 민첩보정(${bonus}) = ${total} → 도주 성공!`
+          );
+          advanceBattleTurn();
+        } else {
+          hostLogAndBroadcast(
+            `✖ ${getUnitDisplayName(activeKey)} 도주 판정 d20(${roll}) + 민첩보정(${bonus}) = ${total} → 도주 실패!`
+          );
+          advanceBattleTurn();
+        }
+      } else if (payload.action === "end-turn") {
+        advanceBattleTurn();
+      }
+    } else if (state.hostConn && state.hostConn.open) {
+      state.hostConn.send({ type: "battle-action", ...payload });
+    }
+  }
+
+  btnBattleSkillMode.addEventListener("click", () => {
+    battleSkillBox.classList.toggle("hidden");
+  });
+
+  btnExecBattleSkill.addEventListener("click", () => {
+    if (battleSkillSelect.value === "") return;
+    sendOrExecBattleAction({
+      action: "skill",
+      skillIndex: Number(battleSkillSelect.value),
+      diceId: state.selectedBattleDiceId,
+      targetKey: battleTargetSelect.value,
+    });
+  });
+
+  btnBattleAct.addEventListener("click", () => {
+    sendOrExecBattleAction({ action: "act" });
+  });
+
+  btnBattleGuard.addEventListener("click", () => {
+    sendOrExecBattleAction({ action: "guard" });
+  });
+
+  btnBattleFlee.addEventListener("click", () => {
+    sendOrExecBattleAction({ action: "flee" });
+  });
+
+  btnBattleEndTurn.addEventListener("click", () => {
+    sendOrExecBattleAction({ action: "end-turn" });
+  });
+
+  btnGmDealDmg.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const targetKey = battleGmTarget.value;
+    const dmg = Math.max(1, Number(battleGmDmg.value) || 1);
+    if (targetKey) applyDamageToUnit(targetKey, dmg);
+  });
+
+  btnGmCounter.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const targetKey = battleGmTarget.value;
+    if (!targetKey) return;
+    const evadeRoll = rollDiceWithRig(20);
+    const counterD6 = Math.floor(Math.random() * 6) + 1;
+    const uState = state.battle.unitStates[targetKey] || {
+      dicePool: [],
+      usedSkills: [],
+    };
+    uState.dicePool = [
+      ...(uState.dicePool || []),
+      {
+        id: `d-ctr-${Date.now()}`,
+        stat: "any",
+        value: counterD6,
+      },
+    ];
+    uState.guarding = false;
+    state.battle.unitStates[targetKey] = uState;
+    hostLogAndBroadcast(
+      `⚡ ${getUnitDisplayName(targetKey)} 대비 회피 판정 d20 = ${evadeRoll} / 반격용 D6 = ${counterD6} 획득!`
+    );
+    syncBattleStateToAll();
+  });
+
+  function populateBattleSetupModal() {
+    clearError(battleSetupError);
+    battlePickAllies.innerHTML = "";
+    battlePickEnemies.innerHTML = "";
+
+    state.slots.forEach((slot) => {
+      const lbl = document.createElement("label");
+      lbl.className = "battle-pick-item";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = `player:${slot.name}`;
+      cb.checked = !isPlayerDead(slot);
+      const span = document.createElement("span");
+      span.textContent = `${slot.name} (플레이어)`;
+      lbl.appendChild(cb);
+      lbl.appendChild(span);
+      battlePickAllies.appendChild(lbl);
+    });
+
+    state.npcs.forEach((npc) => {
+      const lbl = document.createElement("label");
+      lbl.className = "battle-pick-item";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = `npc:${npc.name}`;
+      const span = document.createElement("span");
+      span.textContent = `${npc.name} (NPC)`;
+      lbl.appendChild(cb);
+      lbl.appendChild(span);
+      battlePickAllies.appendChild(lbl);
+    });
+
+    const enemyMarkers = state.mapState.markers.filter((m) => m.role === "enemy");
+    enemyMarkers.forEach((m) => {
+      const lbl = document.createElement("label");
+      lbl.className = "battle-pick-item";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = `enemy:${m.id}`;
+      cb.checked = true;
+      const span = document.createElement("span");
+      const sub = m.enemyType === "parasite" ? "기생체형" : "인간형";
+      span.textContent = `${m.name} (적·${sub})`;
+      lbl.appendChild(cb);
+      lbl.appendChild(span);
+      battlePickEnemies.appendChild(lbl);
+    });
+
+    state.npcs.forEach((npc) => {
+      const lbl = document.createElement("label");
+      lbl.className = "battle-pick-item";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = `npc:${npc.name}`;
+      const span = document.createElement("span");
+      span.textContent = `${npc.name} (NPC)`;
+      lbl.appendChild(cb);
+      lbl.appendChild(span);
+      battlePickEnemies.appendChild(lbl);
+    });
+
+    if (battlePickAllies.childElementCount === 0) {
+      battlePickAllies.innerHTML = `<span class="muted">선택 가능한 아군이 없습니다.</span>`;
+    }
+    if (battlePickEnemies.childElementCount === 0) {
+      battlePickEnemies.innerHTML = `<span class="muted">맵에 적 마커나 NPC를 먼저 추가하세요.</span>`;
+    }
+  }
+
+  btnOpenBattleMenu.addEventListener("click", () => {
+    if (!state.isHost) return;
+    populateBattleSetupModal();
+    battleSetupModal.classList.remove("hidden");
+  });
+
+  btnCloseBattleModal.addEventListener("click", () => {
+    battleSetupModal.classList.add("hidden");
+  });
+
+  battleSetupForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!state.isHost) return;
+    clearError(battleSetupError);
+
+    const allies = Array.from(
+      battlePickAllies.querySelectorAll("input:checked")
+    ).map((cb) => cb.value);
+    const enemies = Array.from(
+      battlePickEnemies.querySelectorAll("input:checked")
+    ).map((cb) => cb.value);
+
+    if (allies.length === 0 || enemies.length === 0) {
+      showError(
+        battleSetupError,
+        "플레이어 진영과 적 진영에 각각 최소 1명 이상 선택해주세요."
+      );
+      return;
+    }
+
+    const rawUrl = battleBgmUrl.value.trim();
+    const videoId = rawUrl ? parseYouTubeVideoId(rawUrl) : "";
+    if (rawUrl && !videoId) {
+      showError(
+        battleSetupError,
+        "올바른 유튜브 링크 또는 영상 ID를 입력해주세요."
+      );
+      return;
+    }
+
+    const startSec = parseTimeToSeconds(battleBgmStart.value);
+    const endSec = parseTimeToSeconds(battleBgmEnd.value);
+    if (endSec > 0 && endSec <= startSec) {
+      showError(
+        battleSetupError,
+        "구간 루프 종료 시간은 시작 시간보다 커야 합니다."
+      );
+      return;
+    }
+
+    const firstPhase = battleAmbush.checked ? "enemy" : "ally";
+    state.battle = {
+      active: true,
+      round: 1,
+      phase: firstPhase,
+      turnOrder: [],
+      turnIndex: 0,
+      noEscape: battleNoEscape.checked,
+      allies,
+      enemies,
+      unitStates: {},
+      bgm: { videoId, startSec, endSec },
+    };
+
+    battleSetupModal.classList.add("hidden");
+    if (videoId) {
+      startBattleBgm(state.battle.bgm);
+    }
+
+    broadcast({ type: "battle-start", battle: state.battle });
+    hostLogAndBroadcast(
+      firstPhase === "enemy"
+        ? "전투가 시작되었습니다! (적의 기습!)"
+        : "전투가 시작되었습니다!"
+    );
+    startBattlePhase(firstPhase);
+  });
+
+  btnEndBattle.addEventListener("click", () => {
+    if (!state.isHost || !state.battle.active) return;
+
+    // 1. 전투 불능(HP 0, 감염도 < 3) 플레이어 체력 1로 부활
+    state.battle.allies.forEach((key) => {
+      if (!key.startsWith("player:")) return;
+      const slot = state.slots.find((s) => `player:${s.name}` === key);
+      if (!slot) return;
+      if (Number(slot.sheet.hp) <= 0 && Number(slot.sheet.infection) < 3) {
+        slot.sheet.hp = 1;
+        hostLogAndBroadcast(`✚ ${slot.name}이(가) 체력 1로 되살아났습니다.`);
+      }
+    });
+
+    // 2. 처치된 적 경험치 계산 & 생존 플레이어 분배
+    let totalExp = 0;
+    state.battle.enemies.forEach((key) => {
+      const sheet = getUnitSheet(key);
+      if (Number(sheet.hp) <= 0) {
+        totalExp += ENEMY_EXP_TABLE[sheet.enemyCategory] || 1;
+      }
+    });
+
+    const survivingPlayers = state.battle.allies
+      .filter((k) => k.startsWith("player:") && !isUnitIncapacitated(k))
+      .map((k) => state.slots.find((s) => `player:${s.name}` === k))
+      .filter(Boolean);
+
+    if (totalExp > 0 && survivingPlayers.length > 0) {
+      const eachExp = Math.max(1, Math.floor(totalExp / survivingPlayers.length));
+      hostLogAndBroadcast(`🏆 처치 보상 총 경험치 ${totalExp} → 생존자 ${survivingPlayers.length}명에게 각 ${eachExp} 지급!`);
+      survivingPlayers.forEach((slot) => awardExpAndCheckLevelUp(slot, eachExp));
+    }
+
+    state.battle.active = false;
+    stopBattleBgm();
+    renderBattleArena();
+    syncRosterToAll();
+    broadcast({ type: "battle-end" });
+    hostLogAndBroadcast("전투가 종료되어 전술 맵으로 복귀했습니다.");
   });
 
   // Full Session Export & Import (.json)
@@ -2709,7 +3894,15 @@
   function leaveRoom() {
     cleanupPeer();
     stopOmenEffect();
+    stopBattleBgm();
     resetBossIntro();
+    battleSetupModal.classList.add("hidden");
+    state.battle = {
+      active: false,
+      allies: [],
+      enemies: [],
+      bgm: { videoId: "", startSec: 0, endSec: 0 },
+    };
     state.isHost = false;
     state.roomId = "";
     state.slots = [];

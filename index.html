@@ -35,6 +35,7 @@
   </div>
   <div class="omen-yt-host" aria-hidden="true">
     <div id="omen-yt-player"></div>
+    <div id="battle-yt-player"></div>
   </div>
   <div class="app-shell">
     <header class="top-bar">
@@ -191,7 +192,10 @@
             </div>
 
             <div class="gm-section">
-              <label>연출 &amp; 세션 백업</label>
+              <label>전투 &amp; 연출 &amp; 세션 백업</label>
+              <button id="btn-open-battle-menu" class="btn btn-sm btn-primary full-width" type="button">
+                전투 메뉴 열기
+              </button>
               <button id="btn-trigger-omen" class="btn btn-sm btn-danger full-width" type="button">
                 불길한 예감 연출 (5초)
               </button>
@@ -211,10 +215,10 @@
           </button>
         </aside>
 
-        <!-- 우측: 전술 맵 + 세션 로그(가로 배치) & 캐릭터 시트 -->
+        <!-- 우측: 전술 맵(또는 전투 화면) + 세션 로그(가로 배치) & 캐릭터 시트 -->
         <div class="main-column">
           <div class="map-stage-row">
-            <section class="card map-card">
+            <section id="map-card" class="card map-card">
             <div class="sheet-header">
               <div class="sheet-title-group">
                 <h2>전술 맵</h2>
@@ -280,6 +284,68 @@
                     <div id="map-markers-layer" class="map-markers-layer"></div>
                   </div>
                 </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 전투 화면 (전투 시작 시 전술 맵을 대체하여 표시) -->
+          <section id="battle-card" class="card battle-card hidden">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <h2>전투 진행 중</h2>
+                <span id="battle-round-pill" class="pill">라운드 1</span>
+                <span id="battle-turn-pill" class="pill">차례: ---</span>
+                <span id="battle-bgm-status" class="pill hidden">BGM 대기</span>
+              </div>
+              <div class="map-header-actions">
+                <button id="btn-battle-mute" class="btn btn-sm btn-ghost hidden" type="button">음소거</button>
+                <button id="btn-end-battle" class="btn btn-sm btn-danger hidden" type="button">전투 종료 (맵 복귀)</button>
+              </div>
+            </div>
+
+            <div class="battle-arena">
+              <div class="battle-side">
+                <div class="battle-side-header battle-side-enemy">적 진영</div>
+                <div id="battle-enemy-list" class="battle-unit-grid"></div>
+              </div>
+              <div class="battle-vs-divider">VS</div>
+              <div class="battle-side">
+                <div class="battle-side-header battle-side-ally">플레이어 진영</div>
+                <div id="battle-ally-list" class="battle-unit-grid"></div>
+              </div>
+            </div>
+
+            <!-- 전투 주사위 풀 & 턴 행동 패널 -->
+            <div id="battle-action-panel" class="battle-action-panel">
+              <div class="battle-dice-row">
+                <span class="meta-label">현재 턴 주사위:</span>
+                <div id="battle-dice-pool" class="battle-dice-pool"></div>
+              </div>
+
+              <div id="battle-turn-controls" class="battle-turn-controls">
+                <div class="battle-action-buttons">
+                  <button id="btn-battle-skill-mode" class="btn btn-sm btn-primary" type="button">스킬</button>
+                  <button id="btn-battle-act" class="btn btn-sm btn-outline" type="button">행동 (D20)</button>
+                  <button id="btn-battle-guard" class="btn btn-sm btn-outline" type="button">대비</button>
+                  <button id="btn-battle-flee" class="btn btn-sm btn-ghost" type="button">도주 (민첩 D20)</button>
+                  <button id="btn-battle-end-turn" class="btn btn-sm btn-ghost" type="button">턴 종료</button>
+                </div>
+
+                <!-- 스킬 사용 선택 바 -->
+                <div id="battle-skill-box" class="battle-skill-box hidden">
+                  <select id="battle-skill-select" aria-label="사용할 스킬"></select>
+                  <select id="battle-target-select" aria-label="대상 선택"></select>
+                  <button id="btn-exec-battle-skill" class="btn btn-sm btn-primary" type="button">발동</button>
+                </div>
+              </div>
+
+              <!-- GM 전용 전투 판정 / 피해 / 대비 반격 보조 바 -->
+              <div id="battle-gm-bar" class="battle-gm-bar hidden">
+                <span class="meta-label">GM 전투 제어:</span>
+                <select id="battle-gm-target" aria-label="GM 대상 선택"></select>
+                <input id="battle-gm-dmg" type="number" value="3" min="1" max="999" aria-label="피해/수치" />
+                <button id="btn-gm-deal-dmg" class="btn btn-sm btn-danger" type="button">피해 적용</button>
+                <button id="btn-gm-counter" class="btn btn-sm btn-outline" type="button" title="대비 중인 대상 회피(D20)+반격(D6)">대비 판정/반격</button>
               </div>
             </div>
           </section>
@@ -402,6 +468,59 @@
                   </div>
                 </div>
               </div>
+
+              <!-- 전투·성장·상태 수치 -->
+              <div id="sheet-section-combat" class="sheet-grid-combat">
+                <div class="sheet-field">
+                  <label for="sheet-level">레벨</label>
+                  <input id="sheet-level" data-sheet-field="level" type="number" min="0" max="10" />
+                </div>
+                <div class="sheet-field">
+                  <label for="sheet-exp">경험치</label>
+                  <input id="sheet-exp" data-sheet-field="exp" type="number" min="0" />
+                </div>
+                <div class="sheet-field">
+                  <label for="sheet-stat-points">스탯 포인트</label>
+                  <input id="sheet-stat-points" data-sheet-field="statPoints" type="number" min="0" />
+                </div>
+                <div class="sheet-field">
+                  <label for="sheet-shield">방어도</label>
+                  <input id="sheet-shield" data-sheet-field="shield" type="number" min="0" />
+                </div>
+                <div class="sheet-field">
+                  <label for="sheet-imminent-death">임박한 죽음</label>
+                  <input id="sheet-imminent-death" data-sheet-field="imminentDeath" type="number" min="0" />
+                </div>
+                <div class="sheet-field">
+                  <label for="sheet-infection">감염도 (0~3)</label>
+                  <input id="sheet-infection" data-sheet-field="infection" type="number" min="0" max="3" />
+                </div>
+                <div class="sheet-field sheet-field-full">
+                  <label for="sheet-statuses">상태이상 / 버프</label>
+                  <input id="sheet-statuses" data-sheet-field="statuses" type="text" placeholder="예: 출혈, 공격력 +1" maxlength="100" />
+                </div>
+              </div>
+
+              <!-- 적 전용 설정 (적 마커 선택 시 표시) -->
+              <div id="sheet-section-enemy" class="sheet-grid-enemy hidden">
+                <div class="sheet-field">
+                  <label for="sheet-enemy-category">적 유형 (처치 경험치)</label>
+                  <select id="sheet-enemy-category" data-sheet-field="enemyCategory">
+                    <option value="보균체">보균체 (1 EXP)</option>
+                    <option value="감염체">감염체 (2 EXP)</option>
+                    <option value="구조체">구조체 (5 EXP)</option>
+                    <option value="인간">인간 (7 EXP)</option>
+                    <option value="B. P. W 발현자">B. P. W 발현자 (8 EXP)</option>
+                    <option value="기둥">기둥 (10 EXP)</option>
+                    <option value="콜로니 코어">콜로니 코어 (15 EXP)</option>
+                    <option value="우수종">우수종 (20 EXP)</option>
+                  </select>
+                </div>
+                <div class="sheet-field">
+                  <label for="sheet-enemy-ap">행동력 (AP)</label>
+                  <input id="sheet-enemy-ap" data-sheet-field="ap" type="number" min="1" max="10" />
+                </div>
+              </div>
               </div>
 
               <!-- 패시브 탭 -->
@@ -416,9 +535,27 @@
 
               <!-- 스킬 탭 -->
               <div id="sheet-panel-skills" class="sheet-tab-panel hidden">
-                <div id="skill-add-form" class="trait-add-row hidden">
+                <div id="skill-add-form" class="skill-add-grid hidden">
                   <input id="skill-name-input" type="text" placeholder="스킬 이름" maxlength="32" />
-                  <input id="skill-desc-input" type="text" placeholder="스킬 효과 설명" maxlength="160" />
+                  <select id="skill-effect-type" aria-label="스킬 효과 유형">
+                    <option value="attack">공격형</option>
+                    <option value="skill">스킬형 (버프/수비)</option>
+                    <option value="util">유틸형</option>
+                  </select>
+                  <select id="skill-use-type" aria-label="스킬 사용 유형">
+                    <option value="set">세트</option>
+                    <option value="countdown">카운트다운</option>
+                    <option value="instant">즉발</option>
+                  </select>
+                  <select id="skill-dice-stat" aria-label="요구 주사위">
+                    <option value="str">힘 주사위</option>
+                    <option value="wis">지력 주사위</option>
+                    <option value="agi">민첩 주사위</option>
+                    <option value="any">종류 무관</option>
+                  </select>
+                  <input id="skill-countdown-max" type="number" min="1" max="99" value="8" placeholder="카운트다운" title="카운트다운 수치" class="hidden" />
+                  <input id="skill-power-input" type="number" min="0" max="99" value="0" placeholder="고정 수치/방어도" title="즉발 방어도 또는 추가 피해" />
+                  <input id="skill-desc-input" class="skill-desc-wide" type="text" placeholder="스킬 효과 설명 (예: [격발] 세트된 값만큼 피해)" maxlength="180" />
                   <button id="btn-add-skill" class="btn btn-sm btn-primary" type="button">추가</button>
                 </div>
                 <ul id="skill-list" class="trait-list"></ul>
@@ -464,6 +601,60 @@
     <button id="inspect-btn-sheet" class="context-menu-btn" type="button">시트 보기</button>
     <button id="inspect-btn-passives" class="context-menu-btn" type="button">패시브 보기</button>
     <button id="inspect-btn-skills" class="context-menu-btn" type="button">스킬 보기</button>
+  </div>
+
+  <!-- GM 전용 전투 설정 모달 -->
+  <div id="battle-setup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="battle-modal-title">
+    <div class="modal-card">
+      <div class="sheet-header">
+        <h2 id="battle-modal-title">전투 시작 설정</h2>
+        <button id="btn-close-battle-modal" class="btn btn-sm btn-ghost" type="button">닫기</button>
+      </div>
+
+      <form id="battle-setup-form" class="form-stack">
+        <div class="battle-setup-cols">
+          <div class="battle-setup-box">
+            <label>플레이어 진영 참가자</label>
+            <div id="battle-pick-allies" class="battle-pick-list"></div>
+          </div>
+          <div class="battle-setup-box">
+            <label>적 진영 참가자</label>
+            <div id="battle-pick-enemies" class="battle-pick-list"></div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label for="battle-bgm-url">전투 BGM 유튜브 링크 (선택)</label>
+          <input id="battle-bgm-url" type="text" placeholder="https://www.youtube.com/watch?v=... 또는 youtu.be/..." autocomplete="off" />
+        </div>
+
+        <div class="battle-loop-row">
+          <div class="form-row">
+            <label for="battle-bgm-start">구간 루프 시작 (초 또는 분:초)</label>
+            <input id="battle-bgm-start" type="text" placeholder="예: 0:30 (비우면 0초)" autocomplete="off" />
+          </div>
+          <div class="form-row">
+            <label for="battle-bgm-end">구간 루프 종료 (초 또는 분:초)</label>
+            <input id="battle-bgm-end" type="text" placeholder="예: 1:45 (비우면 끝까지)" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="battle-options-row">
+          <label class="battle-pick-item">
+            <input id="battle-ambush" type="checkbox" />
+            <span>적의 기습으로 시작 (적 선공)</span>
+          </label>
+          <label class="battle-pick-item">
+            <input id="battle-no-escape" type="checkbox" />
+            <span>도주 불가 (스토리 필수 전투)</span>
+          </label>
+        </div>
+
+        <div id="battle-setup-error" class="alert alert-error hidden" role="alert"></div>
+
+        <button class="btn btn-primary btn-lg" type="submit">전투 시작</button>
+      </form>
+    </div>
   </div>
 </body>
 </html>
