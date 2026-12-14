@@ -192,6 +192,14 @@
             </div>
 
             <div class="gm-section">
+              <div class="label-row">
+                <label for="colony-danger-input">콜로니 코어 위험도</label>
+                <span class="hint">챕터 유지</span>
+              </div>
+              <input id="colony-danger-input" type="number" min="0" value="0" />
+            </div>
+
+            <div class="gm-section">
               <label>전투 &amp; 연출 &amp; 세션 백업</label>
               <button id="btn-open-battle-menu" class="btn btn-sm btn-primary full-width" type="button">
                 전투 메뉴 열기
@@ -305,8 +313,10 @@
             <div class="sheet-header">
               <div class="sheet-title-group">
                 <h2>전투 진행 중</h2>
+                <span id="battle-field-pill" class="pill">전장: 기본</span>
                 <span id="battle-round-pill" class="pill">라운드 1</span>
                 <span id="battle-turn-pill" class="pill">차례: ---</span>
+                <span id="colony-danger-pill" class="pill hidden">코어 위험도 0</span>
                 <span id="battle-bgm-status" class="pill hidden">BGM 대기</span>
               </div>
               <div class="map-header-actions">
@@ -618,6 +628,15 @@
                       <option value="마체테">마체테 [도검] (세트 힘+민첩 · 힘=피해, 민첩=출혈)</option>
                       <option value="수련용 진검">수련용 진검 [도검] (세트 힘+민첩 · 합산 피해)</option>
                     </optgroup>
+                    <optgroup label="[총기] (관통 · 원거리 · 탄약 소진 시 재장전)">
+                      <option value="글록 17">글록 17 [총기] (세트 지력/민첩 · 17발 · 횟수무제한)</option>
+                      <option value="K3">K3 [총기] (세트 지력+민첩 · 30발 · 주사위 1개 반환)</option>
+                      <option value="M1918 브라우닝">M1918 브라우닝 [총기] (세트 지력+민첩 · 20발 · 인간형 확정치명타)</option>
+                    </optgroup>
+                    <optgroup label="[탄환] (재장전 소모품)">
+                      <option value="9x19mm 탄환">9x19mm 탄환 (20발)</option>
+                      <option value="7.62×63mm 탄환">7.62×63mm 탄환 (30발)</option>
+                    </optgroup>
                   </select>
                   <button id="btn-give-weapon-preset" class="btn btn-sm btn-outline" type="button">무기 지급</button>
                 </div>
@@ -720,6 +739,17 @@
             <label>적 진영 참가자</label>
             <div id="battle-pick-enemies" class="battle-pick-list"></div>
           </div>
+        </div>
+
+        <div class="form-row">
+          <label for="battle-field-type">전장 유형</label>
+          <select id="battle-field-type" aria-label="전장 유형 선택">
+            <option value="normal">기본 (효과 없음)</option>
+            <option value="rain">비 (발화 면역 · 플레이어 민첩 주사위 -1)</option>
+            <option value="bush">수풀 (발화 2배 · 플레이어 힘 주사위 -1)</option>
+            <option value="fog">안개 (원거리 피해 -3 · 플레이어 지력 주사위 -1)</option>
+            <option value="pcz">P. C. Z (인간형 주사위 -1 · 기생체 턴당 +3 회복 &amp; 적응)</option>
+          </select>
         </div>
 
         <div class="form-row">

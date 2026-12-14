@@ -44,6 +44,7 @@
   const npcListEl = document.getElementById("npc-list");
   const speakerSelect = document.getElementById("speaker-select");
   const slowmodeInput = document.getElementById("slowmode-input");
+  const colonyDangerInput = document.getElementById("colony-danger-input");
   const slowmodeBadge = document.getElementById("slowmode-badge");
   const deadStatusBadge = document.getElementById("dead-status-badge");
   const btnTriggerOmen = document.getElementById("btn-trigger-omen");
@@ -53,6 +54,8 @@
   const mapCard = document.getElementById("map-card");
   const battleCard = document.getElementById("battle-card");
   const battleBgmStatus = document.getElementById("battle-bgm-status");
+  const battleFieldPill = document.getElementById("battle-field-pill");
+  const colonyDangerPill = document.getElementById("colony-danger-pill");
   const battleRoundPill = document.getElementById("battle-round-pill");
   const battleTurnPill = document.getElementById("battle-turn-pill");
   const btnBattleMute = document.getElementById("btn-battle-mute");
@@ -82,6 +85,7 @@
   const battleSetupForm = document.getElementById("battle-setup-form");
   const battlePickAllies = document.getElementById("battle-pick-allies");
   const battlePickEnemies = document.getElementById("battle-pick-enemies");
+  const battleFieldType = document.getElementById("battle-field-type");
   const battleBgmUrl = document.getElementById("battle-bgm-url");
   const battleBgmStart = document.getElementById("battle-bgm-start");
   const battleBgmEnd = document.getElementById("battle-bgm-end");
@@ -247,10 +251,12 @@
     contextMarkerId: null,
     slowModeSeconds: 0,
     lastPlayerActionAt: 0,
+    colonyCoreDanger: 0,
     battle: {
       active: false,
       round: 1,
       phase: "ally",
+      fieldType: "normal",
       turnOrder: [],
       turnIndex: 0,
       noEscape: false,
@@ -498,6 +504,74 @@
       power: 0,
       damageType: "slash",
       desc: "[도검/참격/치명타+10%] 힘·민첩 주사위 1개씩 세트: 두 주사위 합만큼 물리 피해.",
+    },
+    "글록 17": {
+      name: "글록 17 [총기류]",
+      grantType: "skill",
+      weaponTag: "firearm",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "wis_agi",
+      diceCount: 1,
+      maxUsesPerTurn: 999,
+      ammoMax: 17,
+      ammoCur: 17,
+      ammoType: "9x19mm",
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "pierce",
+      desc: "[총기/관통/원거리/턴당 무제한] 지력/민첩 주사위 값만큼 물리 피해 및 탄약 소비 (9x19mm 17발).",
+    },
+    K3: {
+      name: "K3 [총기류]",
+      grantType: "skill",
+      weaponTag: "firearm",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "wis_and_agi",
+      diceCount: 2,
+      refundOneOnHit: true,
+      ammoMax: 30,
+      ammoCur: 30,
+      ammoType: "7.62×63mm",
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "pierce",
+      desc: "[총기/관통/원거리] 지력·민첩 주사위 1개씩 세트: 합만큼 피해, 주사위 1개 반환, 합만큼 탄약 소비 (7.62×63mm 30발).",
+    },
+    "M1918 브라우닝": {
+      name: "M1918 브라우닝 [총기류]",
+      grantType: "skill",
+      weaponTag: "firearm",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "wis_and_agi",
+      diceCount: 2,
+      critVsHumanoid: true,
+      ammoMax: 20,
+      ammoCur: 20,
+      ammoType: "9x19mm",
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "pierce",
+      desc: "[총기/관통/원거리] 지력·민첩 주사위 합만큼 피해·탄약 소비. 인간형 대상 확정 크리티컬 (9x19mm 20발).",
+    },
+    "9x19mm 탄환": {
+      name: "9x19mm",
+      grantType: "ammo",
+      ammoType: "9x19mm",
+      quantity: 20,
+      desc: "총기 재장전용 탄환 (9x19mm).",
+    },
+    "7.62×63mm 탄환": {
+      name: "7.62×63mm",
+      grantType: "ammo",
+      ammoType: "7.62×63mm",
+      quantity: 30,
+      desc: "총기 재장전용 탄환 (7.62×63mm).",
     },
   };
 
@@ -1038,6 +1112,7 @@
     if (state.isHost) {
       riggedDiceInput.value = "";
       slowmodeInput.value = state.slowModeSeconds;
+      colonyDangerInput.value = state.colonyCoreDanger;
       renderNpcControls();
       state.selectedSheetKey = state.slots[0]
         ? `player:${state.slots[0].name}`
@@ -1868,18 +1943,43 @@
     const fromItems = (sheet?.items || [])
       .map((it, idx) => ({ it, idx }))
       .filter(({ it }) => it.grantType === "skill" && !it.unequipped)
-      .map(({ it, idx }) => ({
-        ...it,
-        effectType: it.effectType || "attack",
-        useType: it.useType || "set",
-        diceStat: it.diceStat || "str",
-        countdownMax: it.countdownMax || 0,
-        countdownCur: it.countdownCur ?? it.countdownMax ?? 0,
-        power: it.power || 0,
-        damageType: it.damageType || "none",
-        _source: "item",
-        _itemIdx: idx,
-      }));
+      .map(({ it, idx }) => {
+        if (it.weaponTag === "firearm" && Number(it.ammoCur) <= 0) {
+          const maxAmmo = Number(it.ammoMax) || 17;
+          return {
+            name: `재장전 (${it.name})`,
+            desc: `[발동] ${it.name} 탄약 충전 (${it.ammoType} ${maxAmmo}발 필요).`,
+            effectType: "skill",
+            useType: "countdown",
+            diceStat: "wis_agi",
+            diceCount: 1,
+            countdownMax: maxAmmo,
+            countdownCur: it.reloadCur ?? maxAmmo,
+            power: 0,
+            ammoType: it.ammoType,
+            ammoMax: maxAmmo,
+            _source: "item",
+            _itemIdx: idx,
+            _reloadItemIdx: idx,
+          };
+        }
+        return {
+          ...it,
+          name:
+            it.weaponTag === "firearm"
+              ? `${it.name} (${it.ammoCur}/${it.ammoMax})`
+              : it.name,
+          effectType: it.effectType || "attack",
+          useType: it.useType || "set",
+          diceStat: it.diceStat || "str",
+          countdownMax: it.countdownMax || 0,
+          countdownCur: it.countdownCur ?? it.countdownMax ?? 0,
+          power: it.power || 0,
+          damageType: it.damageType || "none",
+          _source: "item",
+          _itemIdx: idx,
+        };
+      });
 
     // [창] 무기 장착 중이면 '투창' 스킬 자동 부여
     const equippedSpear = (sheet?.items || [])
@@ -2058,6 +2158,7 @@
       none: "일반 소지품",
       passive: "패시브 부여",
       skill: "스킬 부여",
+      ammo: "탄환",
     };
 
     items.forEach((item, idx) => {
@@ -2068,7 +2169,10 @@
       info.style.minWidth = "0";
       const nameDiv = document.createElement("div");
       nameDiv.className = "trait-item-name";
-      nameDiv.textContent = item.name;
+      nameDiv.textContent =
+        item.grantType === "ammo"
+          ? `${item.name} (×${item.quantity || 0})`
+          : item.name;
       info.appendChild(nameDiv);
 
       const meta = document.createElement("div");
@@ -2077,6 +2181,17 @@
       tag.className = "unit-mini-badge";
       tag.textContent = grantMap[item.grantType] || "일반 소지품";
       meta.appendChild(tag);
+      if (item.weaponTag === "firearm") {
+        const ammoBadge = document.createElement("span");
+        ammoBadge.className = `unit-mini-badge${
+          Number(item.ammoCur) <= 0 ? " is-danger" : ""
+        }`;
+        ammoBadge.textContent =
+          Number(item.ammoCur) <= 0
+            ? `재장전 필요 (${item.ammoType})`
+            : `잔탄 ${item.ammoCur}/${item.ammoMax} (${item.ammoType})`;
+        meta.appendChild(ammoBadge);
+      }
       if (item.unequipped) {
         const unq = document.createElement("span");
         unq.className = "unit-mini-badge is-danger";
@@ -3118,6 +3233,19 @@
     return true;
   }
 
+  colonyDangerInput.addEventListener("change", () => {
+    if (!state.isHost) return;
+    state.colonyCoreDanger = Math.max(
+      0,
+      Math.trunc(Number(colonyDangerInput.value) || 0)
+    );
+    colonyDangerInput.value = state.colonyCoreDanger;
+    if (state.battle.active) {
+      state.battle.colonyCoreDanger = state.colonyCoreDanger;
+      syncBattleStateToAll();
+    }
+  });
+
   slowmodeInput.addEventListener("change", () => {
     if (!state.isHost) return;
     const sec = Math.max(0, Math.min(300, Math.trunc(Number(slowmodeInput.value) || 0)));
@@ -3568,6 +3696,7 @@
   function rollD6PoolForAlly(key) {
     const sheet = getUnitSheet(key);
     const pierce = getStatusValue(sheet, "꿰뚫림");
+    const field = state.battle.active ? state.battle.fieldType || "normal" : "normal";
     const counts = {
       str: Math.max(0, Math.floor((Number(sheet.str) || 0) / 5)),
       wis: Math.max(0, Math.floor((Number(sheet.wis) || 0) / 5)),
@@ -3575,12 +3704,17 @@
     };
     const pool = [];
     ["str", "wis", "agi"].forEach((stat) => {
+      let penalty = pierce;
+      if (field === "rain" && stat === "agi") penalty += 1;
+      if (field === "bush" && stat === "str") penalty += 1;
+      if (field === "fog" && stat === "wis") penalty += 1;
+      if (field === "pcz") penalty += 1;
       for (let i = 0; i < counts[stat]; i++) {
         const raw = Math.floor(Math.random() * 6) + 1;
         pool.push({
           id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           stat,
-          value: Math.max(1, raw - pierce),
+          value: Math.max(1, raw - penalty),
         });
       }
     });
@@ -3591,6 +3725,9 @@
     const sheet = getUnitSheet(key);
     const sever = getStatusValue(sheet, "절단");
     const pierce = getStatusValue(sheet, "꿰뚫림");
+    const field = state.battle.active ? state.battle.fieldType || "normal" : "normal";
+    const humanoidPenalty =
+      field === "pcz" && !isParasiteUnit(key, sheet) ? 1 : 0;
     const ap = Math.max(0, (Number(sheet.ap) || 2) - sever);
     const pool = [];
     for (let i = 0; i < ap; i++) {
@@ -3598,7 +3735,7 @@
       pool.push({
         id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         stat: "any",
-        value: Math.max(1, raw - pierce),
+        value: Math.max(1, raw - pierce - humanoidPenalty),
       });
     }
     return pool;
@@ -3610,6 +3747,7 @@
   }
 
   function syncBattleStateToAll() {
+    state.battle.colonyCoreDanger = state.colonyCoreDanger;
     renderBattleArena();
     broadcast({ type: "battle-sync", battle: state.battle });
   }
@@ -3704,8 +3842,27 @@
   function processTurnStartStatuses(key) {
     if (!key) return;
     const sheet = { ...getUnitSheet(key) };
+    const field = state.battle.active ? state.battle.fieldType || "normal" : "normal";
+
+    // P.C.Z 기생체 전용 효과: 매 턴 체력 3 회복
+    if (
+      field === "pcz" &&
+      isParasiteUnit(key, sheet) &&
+      Number(sheet.hp) > 0 &&
+      Number(sheet.hp) < Number(sheet.maxHp)
+    ) {
+      const before = Number(sheet.hp) || 0;
+      sheet.hp = Math.min(Number(sheet.maxHp) || 0, before + 3);
+      saveUnitSheet(key, sheet);
+      hostLogAndBroadcast(
+        `🧬 [P.C.Z] 기생체 ${getUnitDisplayName(key)} 체력 +3 회복 (${before} → ${sheet.hp}/${sheet.maxHp})`
+      );
+      syncRosterToAll();
+      syncMapToAll();
+    }
+
     const burnVal = getStatusValue(sheet, "발화");
-    if (burnVal > 0) {
+    if (burnVal > 0 && field !== "rain") {
       applyStatusTickDamage(key, burnVal, "발화");
       const updated = { ...getUnitSheet(key) };
       const nextBurn = Math.floor(burnVal / 2);
@@ -3755,6 +3912,16 @@
   ) {
     if (!state.isHost) return 0;
     let baseDmg = Math.max(0, Math.trunc(Number(rawDamage) || 0));
+    const field = state.battle.active ? state.battle.fieldType || "normal" : "normal";
+
+    // 안개 전장: 원거리 무기 피해량 3 감소
+    if (field === "fog" && options.isRanged) {
+      const reduced = Math.max(0, baseDmg - 3);
+      hostLogAndBroadcast(
+        `🌫 [안개] 원거리 무기 피해 -3 감소 (${baseDmg} → ${reduced})`
+      );
+      baseDmg = reduced;
+    }
     if (baseDmg <= 0) return 0;
 
     const preSheet = getUnitSheet(targetKey);
@@ -3869,9 +4036,25 @@
         hostLogAndBroadcast(`💥 ${name} 타격 누적 20 달성 → [박살] 부여!`);
       }
     } else if (damageType === "fire") {
-      addStatusValue(sheet, "발화", Math.max(1, dmg), true);
+      if (field === "rain") {
+        hostLogAndBroadcast(`🌧 [비] ${name}은(는) 발화 상태에 면역입니다!`);
+      } else {
+        const mult = field === "bush" ? 2 : 1;
+        const burnGain = Math.max(1, dmg) * mult;
+        addStatusValue(sheet, "발화", burnGain, true);
+        hostLogAndBroadcast(
+          `🔥 ${name}에게 [발화 ${burnGain}] 부여!${
+            mult === 2 ? " (수풀 2배 적용!)" : ""
+          } (누적 ${getStatusValue(sheet, "발화")})`
+        );
+      }
+    }
+
+    // P.C.Z 기생체 전용 '적응': [피격시] 받은 피해만큼 '적응' 수치 획득
+    if (field === "pcz" && isParasiteUnit(targetKey, sheet) && sheet.hp > 0) {
+      addStatusValue(sheet, "적응", dmg, true);
       hostLogAndBroadcast(
-        `🔥 ${name}에게 [발화 ${getStatusValue(sheet, "발화")}] 부여!`
+        `🧬 [P.C.Z 적응] ${name} 피격으로 [적응 +${dmg}] 획득! (현재 ${getStatusValue(sheet, "적응")})`
       );
     }
 
@@ -3909,6 +4092,18 @@
 
     if (!isPlayerUnit && prevHp > 0 && sheet.hp <= 0) {
       hostLogAndBroadcast(`✦ ${name} 처치!`);
+      // P.C.Z '적응' [사망시]: 적응 수치를 모두 소모해 콜로니 코어 위험도 상승
+      if (field === "pcz" && isParasiteUnit(targetKey, sheet)) {
+        const adaptLeft = getStatusValue(sheet, "적응");
+        if (adaptLeft > 0) {
+          setStatusValue(sheet, "적응", 0, true);
+          state.colonyCoreDanger = (Number(state.colonyCoreDanger) || 0) + adaptLeft;
+          colonyDangerInput.value = state.colonyCoreDanger;
+          hostLogAndBroadcast(
+            `☣ [P.C.Z 적응] ${name} 사망으로 [적응 ${adaptLeft}] 소모 → 콜로니 코어 위험도 +${adaptLeft}! (현재 위험도: ${state.colonyCoreDanger})`
+          );
+        }
+      }
       const hasUnstable = (sheet.passives || []).some(
         (p) => p.name === "불안정 동화"
       );
@@ -3979,6 +4174,9 @@
     if (skillStat === "str_wis") return diceStat === "str" || diceStat === "wis";
     if (skillStat === "str_agi" || skillStat === "str_and_agi") {
       return diceStat === "str" || diceStat === "agi";
+    }
+    if (skillStat === "wis_agi" || skillStat === "wis_and_agi") {
+      return diceStat === "wis" || diceStat === "agi";
     }
     return skillStat === diceStat;
   }
@@ -4085,6 +4283,16 @@
           return;
         }
       }
+      if (skill.diceStat === "wis_and_agi") {
+        const hasWis = consumedDiceObjs.some((d) => d.stat === "wis");
+        const hasAgi = consumedDiceObjs.some((d) => d.stat === "agi");
+        if (!hasWis || !hasAgi) {
+          hostLogAndBroadcast(
+            `✖ [${skill.name}] 사용에는 지력 주사위 1개와 민첩 주사위 1개를 각각 선택해야 합니다.`
+          );
+          return;
+        }
+      }
       uState.dicePool = poolCopy;
     }
 
@@ -4092,12 +4300,21 @@
       Boolean(uState.stealth) &&
       skill.weaponTag === "dagger" &&
       effectType === "attack";
+    const targetEntryForCrit = targetKey ? getSheetEntryByKey(targetKey) : null;
+    const isTargetHumanoid =
+      targetEntryForCrit?.kind === "player" ||
+      targetEntryForCrit?.kind === "npc" ||
+      targetEntryForCrit?.kind === "enemy-humanoid" ||
+      targetEntryForCrit?.marker?.enemySheet?.enemyCategory === "인간";
+    const humanoidForceCrit = Boolean(skill.critVsHumanoid) && isTargetHumanoid;
 
     const dmgOptions = {
-      forceCrit: Boolean(skill.forceCrit) || stealthForceCrit,
+      forceCrit:
+        Boolean(skill.forceCrit) || stealthForceCrit || humanoidForceCrit,
       critMultiplier: Number(skill.critMultiplier) || 2,
       critBonus: Number(skill.critBonus) || 0,
       weaponTag: skill.weaponTag || "",
+      isRanged: skill.weaponTag === "firearm" || skill.name === "투창",
       severOn10Plus: Boolean(skill.severOn10Plus),
       bluntSmashOn10Plus: Boolean(skill.bluntSmashOn10Plus),
     };
@@ -4108,9 +4325,54 @@
       if (nextCd <= 0) {
         skill.countdownCur = maxCd;
         uState.usedSkills.push(skillIndex);
-        hostLogAndBroadcast(
-          `⚡ ${actorName}의 [${skill.name}] 카운트다운 완료(${nextCd} ≤ 0)! 효과 발동 & 수치 ${maxCd}로 초기화!`
-        );
+        if (Number.isInteger(skill._reloadItemIdx)) {
+          const items = Array.isArray(sheet.items) ? [...sheet.items] : [];
+          const needAmmo = skill.ammoMax || maxCd;
+          const ammoType = skill.ammoType || "";
+          const totalHave = items.reduce(
+            (sum, it) =>
+              it.grantType === "ammo" && it.ammoType === ammoType
+                ? sum + (Number(it.quantity) || 0)
+                : sum,
+            0
+          );
+          if (totalHave < needAmmo) {
+            skill.countdownCur = 1;
+            hostLogAndBroadcast(
+              `✖ ${actorName} [${skill.name}] 실패: ${ammoType} 탄환이 부족합니다! (필요 ${needAmmo}발 / 보유 ${totalHave}발)`
+            );
+          } else {
+            let toDeduct = needAmmo;
+            const nextItems = items
+              .map((it, idx) => {
+                if (idx === skill._reloadItemIdx) {
+                  return { ...it, ammoCur: needAmmo, reloadCur: needAmmo };
+                }
+                if (
+                  toDeduct > 0 &&
+                  it.grantType === "ammo" &&
+                  it.ammoType === ammoType
+                ) {
+                  const q = Number(it.quantity) || 0;
+                  const take = Math.min(q, toDeduct);
+                  toDeduct -= take;
+                  return { ...it, quantity: q - take };
+                }
+                return it;
+              })
+              .filter(
+                (it) => it.grantType !== "ammo" || (Number(it.quantity) || 0) > 0
+              );
+            sheet.items = nextItems;
+            hostLogAndBroadcast(
+              `🔫 ${actorName} [${skill.name}] 재장전 완료! (${ammoType} ${needAmmo}발 소모)`
+            );
+          }
+        } else {
+          hostLogAndBroadcast(
+            `⚡ ${actorName}의 [${skill.name}] 카운트다운 완료(${nextCd} ≤ 0)! 효과 발동 & 수치 ${maxCd}로 초기화!`
+          );
+        }
         if (skill.specialEffect === "retreat") {
           uState.retreated = true;
           hostLogAndBroadcast(`💨 ${actorName}이(가) 전장에서 퇴각했습니다!`);
@@ -4138,10 +4400,17 @@
       if (skill._source === "item" && Number.isInteger(skill._itemIdx)) {
         const items = Array.isArray(sheet.items) ? [...sheet.items] : [];
         if (items[skill._itemIdx]) {
-          items[skill._itemIdx] = {
-            ...items[skill._itemIdx],
-            countdownCur: skill.countdownCur,
-          };
+          if (Number.isInteger(skill._reloadItemIdx)) {
+            items[skill._itemIdx] = {
+              ...items[skill._itemIdx],
+              reloadCur: skill.countdownCur,
+            };
+          } else {
+            items[skill._itemIdx] = {
+              ...items[skill._itemIdx],
+              countdownCur: skill.countdownCur,
+            };
+          }
           sheet.items = items;
         }
       } else if (Number.isInteger(skill._directIdx)) {
@@ -4254,6 +4523,39 @@
             uState.dicePool = [...uState.dicePool, ...consumedDiceObjs];
             hostLogAndBroadcast(
               `↩ [${skill.name}] 적중 효과로 사용한 주사위(${consumedDiceObjs.map((d) => d.value).join(", ")})를 돌려받았습니다!`
+            );
+          }
+          if (skill.refundOneOnHit && consumedDiceObjs.length > 0) {
+            const best = consumedDiceObjs.reduce((a, b) =>
+              b.value > a.value ? b : a
+            );
+            uState.dicePool = [...uState.dicePool, best];
+            hostLogAndBroadcast(
+              `↩ [${skill.name}] 효과로 주사위(${best.value}) 1개를 돌려받았습니다!`
+            );
+          }
+        }
+        // [총기] 사용 횟수(탄약) 소비 및 0발 시 재장전 전환
+        if (
+          skill.weaponTag === "firearm" &&
+          Number.isInteger(skill._itemIdx) &&
+          usedDiceVal > 0
+        ) {
+          const items = Array.isArray(sheet.items) ? [...sheet.items] : [];
+          const gun = items[skill._itemIdx];
+          if (gun) {
+            const nextAmmo = Math.max(0, (Number(gun.ammoCur) || 0) - usedDiceVal);
+            items[skill._itemIdx] = {
+              ...gun,
+              ammoCur: nextAmmo,
+              reloadCur: nextAmmo <= 0 ? gun.ammoMax : gun.reloadCur,
+            };
+            sheet.items = items;
+            saveUnitSheet(actorKey, sheet);
+            hostLogAndBroadcast(
+              `🔫 [${gun.name}] 탄약 ${usedDiceVal}발 소비 (잔탄 ${nextAmmo}/${gun.ammoMax})${
+                nextAmmo <= 0 ? " → [재장전] 스킬로 전환!" : ""
+              }`
             );
           }
         }
@@ -4463,6 +4765,17 @@
 
     const activeKey = state.battle.turnOrder?.[state.battle.turnIndex] || "";
     const phaseLabel = state.battle.phase === "enemy" ? "적 턴" : "플레이어 턴";
+    const fieldMap = {
+      normal: "기본",
+      rain: "비",
+      bush: "수풀",
+      fog: "안개",
+      pcz: "P. C. Z",
+    };
+    battleFieldPill.textContent = `전장: ${fieldMap[state.battle.fieldType] || "기본"}`;
+    const dangerVal = Number(state.battle.colonyCoreDanger ?? state.colonyCoreDanger) || 0;
+    colonyDangerPill.textContent = `코어 위험도 ${dangerVal}`;
+    colonyDangerPill.classList.toggle("hidden", dangerVal <= 0);
     battleRoundPill.textContent = `라운드 ${state.battle.round || 1} · ${phaseLabel}`;
     battleTurnPill.textContent = activeKey
       ? `차례: ${getUnitDisplayName(activeKey)}`
@@ -4862,6 +5175,7 @@
     }
 
     const firstPhase = battleAmbush.checked ? "enemy" : "ally";
+    const fieldType = battleFieldType.value || "normal";
     const initUnitStates = {};
     stealthKeys.forEach((k) => {
       if (allies.includes(k)) {
@@ -4872,6 +5186,8 @@
       active: true,
       round: 1,
       phase: firstPhase,
+      fieldType,
+      colonyCoreDanger: state.colonyCoreDanger,
       turnOrder: [],
       turnIndex: 0,
       noEscape: battleNoEscape.checked,
@@ -4887,10 +5203,17 @@
     }
 
     broadcast({ type: "battle-start", battle: state.battle });
+    const fieldNames = {
+      normal: "기본",
+      rain: "비",
+      bush: "수풀",
+      fog: "안개",
+      pcz: "P. C. Z (Parasite Colony Zone)",
+    };
     hostLogAndBroadcast(
       firstPhase === "enemy"
-        ? "전투가 시작되었습니다! (적의 기습!)"
-        : "전투가 시작되었습니다!"
+        ? `전투가 시작되었습니다! [전장: ${fieldNames[fieldType]}] (적의 기습!)`
+        : `전투가 시작되었습니다! [전장: ${fieldNames[fieldType]}]`
     );
 
     // [전투 시작] 패시브 처리 (예: 꿈틀거리는 동화자 '준비')
