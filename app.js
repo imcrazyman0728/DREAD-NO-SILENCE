@@ -91,6 +91,7 @@
   const battleBgmEnd = document.getElementById("battle-bgm-end");
   const battleAmbush = document.getElementById("battle-ambush");
   const battleNoEscape = document.getElementById("battle-no-escape");
+  const battleIsBoss = document.getElementById("battle-is-boss");
   const battleSetupError = document.getElementById("battle-setup-error");
   const bossIntroOverlay = document.getElementById("boss-intro-overlay");
   const bossBanner = document.getElementById("boss-banner");
@@ -163,6 +164,19 @@
   const btnUploadMap = document.getElementById("btn-upload-map");
   const mapImageFile = document.getElementById("map-image-file");
   const btnClearMap = document.getElementById("btn-clear-map");
+  const btnToggleMapHidden = document.getElementById("btn-toggle-map-hidden");
+  const btnToggleUncertainty = document.getElementById("btn-toggle-uncertainty");
+  const uncertaintyRadiusWrap = document.getElementById("uncertainty-radius-wrap");
+  const uncertaintyRadiusInput = document.getElementById("uncertainty-radius-input");
+  const uncertaintyRadiusVal = document.getElementById("uncertainty-radius-val");
+  const savedMapNameInput = document.getElementById("saved-map-name");
+  const btnSaveMap = document.getElementById("btn-save-map");
+  const savedMapSelect = document.getElementById("saved-map-select");
+  const btnLoadSavedMap = document.getElementById("btn-load-saved-map");
+  const btnDeleteSavedMap = document.getElementById("btn-delete-saved-map");
+  const btnToggleMarkerHidden = document.getElementById("btn-toggle-marker-hidden");
+  const mapHiddenVeil = document.getElementById("map-hidden-veil");
+  const mapFogCanvas = document.getElementById("map-fog-canvas");
   const mapScaleInput = document.getElementById("map-scale-input");
   const mapScaleValue = document.getElementById("map-scale-value");
   const btnZoomOut = document.getElementById("btn-zoom-out");
@@ -200,6 +214,7 @@
   const ctxNpcSelect = document.getElementById("ctx-npc-select");
   const ctxTypeEnemyHumanoid = document.getElementById("ctx-type-enemy-humanoid");
   const ctxTypeEnemyParasite = document.getElementById("ctx-type-enemy-parasite");
+  const ctxToggleMarkerHidden = document.getElementById("ctx-toggle-marker-hidden");
 
   const markerInspectMenu = document.getElementById("marker-inspect-menu");
   const inspectMenuTitle = document.getElementById("inspect-menu-title");
@@ -238,8 +253,12 @@
       imageData: "",
       scale: 100,
       isometric: false,
+      hiddenForPlayers: false,
+      uncertainty: false,
+      uncertaintyRadius: 20,
       markers: [],
     },
+    savedMaps: [],
     mapView: {
       panX: 0,
       panY: 0,
@@ -796,6 +815,7 @@
       enemyType: preset.enemyType,
       enemySheet: sheet,
       linkedTarget: "",
+      hiddenForPlayers: true,
       imageData: "",
       x,
       y,
@@ -1136,6 +1156,7 @@
     state.pendingMarkerImage = "";
     state.mapView = { panX: 0, panY: 0, rotation: 0, zoom: 1 };
     markerImgStatus.textContent = "기본 아이콘";
+    renderSavedMapsSelect();
     renderMap();
     renderBattleArena();
   }
@@ -1202,9 +1223,14 @@
         : marker.role === "npc"
         ? `NPC${marker.linkedTarget ? `: ${marker.linkedTarget}` : ""}`
         : `플레이어${marker.linkedTarget ? `: ${marker.linkedTarget}` : ""}`;
-    selectedMarkerName.textContent = `선택됨: ${marker.name} (${roleLabel})`;
+    selectedMarkerName.textContent = `선택됨: ${marker.name} (${roleLabel})${
+      marker.hiddenForPlayers ? " [숨김]" : ""
+    }`;
     selectedMarkerSize.value = marker.size;
     selectedMarkerSizeVal.textContent = `${marker.size}px`;
+    btnToggleMarkerHidden.textContent = marker.hiddenForPlayers
+      ? "플레이어에게 보이기"
+      : "플레이어에게 숨기기";
   }
 
   function closeMarkerContextMenu() {
@@ -1263,6 +1289,9 @@
       "active",
       marker.role === "enemy" && marker.enemyType === "parasite"
     );
+    ctxToggleMarkerHidden.textContent = marker.hiddenForPlayers
+      ? "플레이어에게 보이기"
+      : "플레이어에게 숨기기";
 
     ctxPlayerSelect.innerHTML = "";
     const pPlaceholder = document.createElement("option");
@@ -1357,6 +1386,18 @@
     applyMarkerRole("enemy", "", "parasite");
   });
 
+  ctxToggleMarkerHidden.addEventListener("click", () => {
+    if (!state.isHost || !state.contextMarkerId) return;
+    const marker = state.mapState.markers.find(
+      (m) => m.id === state.contextMarkerId
+    );
+    if (!marker) return;
+    marker.hiddenForPlayers = !marker.hiddenForPlayers;
+    closeMarkerContextMenu();
+    renderMap();
+    syncMapToAll();
+  });
+
   document.addEventListener("click", (e) => {
     if (
       !markerContextMenu.classList.contains("hidden") &&
@@ -1436,13 +1477,92 @@
     };
   }
 
+  function drawMapFogOverlay() {
+    const isUncertainty = Boolean(state.mapState.uncertainty);
+    if (!isUncertainty) {
+      mapFogCanvas.classList.add("hidden");
+      return;
+    }
+    mapFogCanvas.classList.remove("hidden");
+    const w = mapStage.offsetWidth;
+    const h = mapStage.offsetHeight;
+    if (!w || !h) return;
+
+    mapFogCanvas.width = w;
+    mapFogCanvas.height = h;
+    const ctx = mapFogCanvas.getContext("2d");
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.fillStyle = state.isHost
+      ? "rgba(6, 8, 12, 0.44)"
+      : "rgba(6, 8, 12, 0.94)";
+    ctx.fillRect(0, 0, w, h);
+
+    const radiusPct = Math.max(
+      5,
+      Math.min(60, Number(state.mapState.uncertaintyRadius) || 20)
+    );
+    const pxRadius = (radiusPct / 100) * Math.max(w, h);
+    const playerMarkers = (state.mapState.markers || []).filter(
+      (m) => m.role === "player" && !m.hiddenForPlayers
+    );
+
+    ctx.globalCompositeOperation = "destination-out";
+    playerMarkers.forEach((pm) => {
+      const cx = (pm.x / 100) * w;
+      const cy = (pm.y / 100) * h;
+      const grad = ctx.createRadialGradient(
+        cx,
+        cy,
+        pxRadius * 0.65,
+        cx,
+        cy,
+        pxRadius
+      );
+      grad.addColorStop(0, "rgba(0, 0, 0, 1)");
+      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pxRadius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalCompositeOperation = "source-over";
+  }
+
   function renderMap() {
-    const { imageData, scale, markers } = state.mapState;
+    const {
+      imageData,
+      scale,
+      markers,
+      hiddenForPlayers,
+      uncertainty,
+      uncertaintyRadius,
+    } = state.mapState;
     const clampedScale = Math.max(50, Math.min(180, Number(scale) || 100));
     mapStage.style.width = `${clampedScale}%`;
     mapScaleInput.value = clampedScale;
     mapScaleValue.textContent = `${clampedScale}%`;
     applyMapViewTransform();
+
+    // 맵 숨기기 상태 UI
+    const isHiddenToMe = !state.isHost && Boolean(hiddenForPlayers);
+    mapHiddenVeil.classList.toggle("hidden", !isHiddenToMe);
+    if (state.isHost) {
+      btnToggleMapHidden.textContent = hiddenForPlayers
+        ? "맵 공개하기 (현재 숨김)"
+        : "맵 숨기기";
+      btnToggleMapHidden.classList.toggle("btn-danger", Boolean(hiddenForPlayers));
+      btnToggleMapHidden.classList.toggle("btn-ghost", !hiddenForPlayers);
+
+      const isUnc = Boolean(uncertainty);
+      const rad = Math.max(5, Math.min(60, Number(uncertaintyRadius) || 20));
+      btnToggleUncertainty.textContent = `불확실함: ${isUnc ? "ON" : "OFF"}`;
+      btnToggleUncertainty.classList.toggle("btn-primary", isUnc);
+      btnToggleUncertainty.classList.toggle("btn-ghost", !isUnc);
+      uncertaintyRadiusWrap.classList.toggle("hidden", !isUnc);
+      uncertaintyRadiusInput.value = rad;
+      uncertaintyRadiusVal.textContent = `${rad}%`;
+    }
 
     if (imageData) {
       mapImage.src = imageData;
@@ -1454,14 +1574,31 @@
       mapPlaceholder.classList.remove("hidden");
     }
 
+    const playerMarkers = (markers || []).filter(
+      (m) => m.role === "player" && !m.hiddenForPlayers
+    );
+    const radPct = Math.max(5, Math.min(60, Number(uncertaintyRadius) || 20));
+
     mapMarkersLayer.innerHTML = "";
     markers.forEach((marker) => {
+      if (!state.isHost) {
+        if (marker.hiddenForPlayers) return;
+        if (uncertainty && marker.role !== "player") {
+          const inVision = playerMarkers.some(
+            (pm) => Math.hypot(marker.x - pm.x, marker.y - pm.y) <= radPct
+          );
+          if (!inVision) return;
+        }
+      }
+
       const el = document.createElement("div");
       const parasiteClass =
         marker.role === "enemy" && marker.enemyType === "parasite"
           ? " role-enemy-parasite"
           : "";
-      el.className = `map-marker role-${marker.role}${parasiteClass}${
+      const hiddenClass =
+        state.isHost && marker.hiddenForPlayers ? " is-hidden-marker" : "";
+      el.className = `map-marker role-${marker.role}${parasiteClass}${hiddenClass}${
         state.isHost ? " is-draggable" : ""
       }${state.selectedMarkerId === marker.id ? " is-selected" : ""}`;
       el.style.left = `${marker.x}%`;
@@ -1501,9 +1638,13 @@
 
       const label = document.createElement("span");
       label.className = "map-marker-label";
-      label.textContent = marker.linkedTarget
+      const baseText = marker.linkedTarget
         ? `${marker.name} (${marker.linkedTarget})`
         : marker.name;
+      label.textContent =
+        state.isHost && marker.hiddenForPlayers
+          ? `${baseText} [숨김]`
+          : baseText;
 
       el.appendChild(token);
       el.appendChild(label);
@@ -1573,6 +1714,7 @@
             marker.y = pos.y;
             el.style.left = `${marker.x}%`;
             el.style.top = `${marker.y}%`;
+            if (state.mapState.uncertainty) drawMapFogOverlay();
             scheduleMapSync();
           };
 
@@ -1595,6 +1737,7 @@
     });
 
     renderSelectedMarkerBar();
+    requestAnimationFrame(drawMapFogOverlay);
   }
 
   btnToggleIso.addEventListener("click", () => {
@@ -1720,6 +1863,90 @@
     syncMapToAll();
   });
 
+  btnToggleMapHidden.addEventListener("click", () => {
+    if (!state.isHost) return;
+    state.mapState.hiddenForPlayers = !state.mapState.hiddenForPlayers;
+    renderMap();
+    syncMapToAll();
+  });
+
+  btnToggleUncertainty.addEventListener("click", () => {
+    if (!state.isHost) return;
+    state.mapState.uncertainty = !state.mapState.uncertainty;
+    renderMap();
+    syncMapToAll();
+  });
+
+  uncertaintyRadiusInput.addEventListener("input", () => {
+    if (!state.isHost) return;
+    state.mapState.uncertaintyRadius =
+      Number(uncertaintyRadiusInput.value) || 20;
+    renderMap();
+    scheduleMapSync();
+  });
+
+  function renderSavedMapsSelect() {
+    savedMapSelect.innerHTML = "";
+    if (!Array.isArray(state.savedMaps) || state.savedMaps.length === 0) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "(저장된 맵 없음)";
+      savedMapSelect.appendChild(opt);
+      return;
+    }
+    state.savedMaps.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = m.name;
+      savedMapSelect.appendChild(opt);
+    });
+  }
+
+  btnSaveMap.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const rawName = savedMapNameInput.value.trim();
+    const name = rawName || `맵 ${state.savedMaps.length + 1}`;
+    const existing = state.savedMaps.find((m) => m.name === name);
+    const snapshot = {
+      id: existing ? existing.id : `map-${Date.now()}`,
+      name,
+      imageData: state.mapState.imageData || "",
+      scale: Number(state.mapState.scale) || 100,
+      isometric: Boolean(state.mapState.isometric),
+    };
+    if (existing) {
+      Object.assign(existing, snapshot);
+    } else {
+      state.savedMaps.push(snapshot);
+    }
+    savedMapNameInput.value = "";
+    renderSavedMapsSelect();
+    savedMapSelect.value = snapshot.id;
+    hostLogAndBroadcast(`🗺 맵 [${name}]이(가) 저장되었습니다.`);
+  });
+
+  btnLoadSavedMap.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const id = savedMapSelect.value;
+    const found = state.savedMaps.find((m) => m.id === id);
+    if (!found) return;
+    // 마커 정보는 유지하고 맵 배경/크기/아이소매트릭 설정만 전환
+    state.mapState.imageData = found.imageData || "";
+    state.mapState.scale = Number(found.scale) || 100;
+    state.mapState.isometric = Boolean(found.isometric);
+    renderMap();
+    syncMapToAll();
+    hostLogAndBroadcast(`🗺 맵이 [${found.name}](으)로 전환되었습니다. (마커 유지)`);
+  });
+
+  btnDeleteSavedMap.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const id = savedMapSelect.value;
+    if (!id) return;
+    state.savedMaps = state.savedMaps.filter((m) => m.id !== id);
+    renderSavedMapsSelect();
+  });
+
   mapScaleInput.addEventListener("input", () => {
     if (!state.isHost) return;
     state.mapState.scale = Number(mapScaleInput.value) || 100;
@@ -1762,6 +1989,7 @@
       enemyType: isEnemy ? enemyType : undefined,
       enemySheet: isEnemy ? createDefaultSheet() : undefined,
       linkedTarget: "",
+      hiddenForPlayers: role === "enemy" || role === "npc",
       imageData: state.pendingMarkerImage,
       x: 50,
       y: 50,
@@ -1799,6 +2027,17 @@
     marker.size = Number(selectedMarkerSize.value) || 48;
     renderMap();
     scheduleMapSync();
+  });
+
+  btnToggleMarkerHidden.addEventListener("click", () => {
+    if (!state.isHost || !state.selectedMarkerId) return;
+    const marker = state.mapState.markers.find(
+      (m) => m.id === state.selectedMarkerId
+    );
+    if (!marker) return;
+    marker.hiddenForPlayers = !marker.hiddenForPlayers;
+    renderMap();
+    syncMapToAll();
   });
 
   btnDeleteMarker.addEventListener("click", () => {
@@ -3153,6 +3392,9 @@
             renderBattleArena();
             if (state.battle.bgm?.videoId) {
               startBattleBgm(state.battle.bgm);
+            }
+            if (state.battle.isBossBattle) {
+              triggerBossIntro();
             }
           }
         } else if (data.type === "battle-sync") {
@@ -5176,6 +5418,7 @@
 
     const firstPhase = battleAmbush.checked ? "enemy" : "ally";
     const fieldType = battleFieldType.value || "normal";
+    const isBossBattle = Boolean(battleIsBoss.checked);
     const initUnitStates = {};
     stealthKeys.forEach((k) => {
       if (allies.includes(k)) {
@@ -5187,6 +5430,7 @@
       round: 1,
       phase: firstPhase,
       fieldType,
+      isBossBattle,
       colonyCoreDanger: state.colonyCoreDanger,
       turnOrder: [],
       turnIndex: 0,
@@ -5200,6 +5444,9 @@
     battleSetupModal.classList.add("hidden");
     if (videoId) {
       startBattleBgm(state.battle.bgm);
+    }
+    if (isBossBattle) {
+      triggerBossIntro();
     }
 
     broadcast({ type: "battle-start", battle: state.battle });
@@ -5285,6 +5532,7 @@
       slots: state.slots.map(({ name, sheet }) => ({ name, sheet })),
       npcs: state.npcs,
       mapState: state.mapState,
+      savedMaps: state.savedMaps,
       logHistory: state.logHistory,
     };
   }
@@ -5327,10 +5575,17 @@
         imageData: session.mapState.imageData || "",
         scale: Number(session.mapState.scale) || 100,
         isometric: Boolean(session.mapState.isometric),
+        hiddenForPlayers: Boolean(session.mapState.hiddenForPlayers),
+        uncertainty: Boolean(session.mapState.uncertainty),
+        uncertaintyRadius: Number(session.mapState.uncertaintyRadius) || 20,
         markers: Array.isArray(session.mapState.markers)
           ? session.mapState.markers
           : [],
       };
+    }
+    if (Array.isArray(session.savedMaps)) {
+      state.savedMaps = session.savedMaps;
+      if (state.isHost) renderSavedMapsSelect();
     }
 
     sessionLog.innerHTML = "";

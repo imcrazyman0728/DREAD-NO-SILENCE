@@ -237,6 +237,13 @@
                   <button id="btn-upload-map" class="btn btn-sm btn-outline" type="button">맵 이미지 삽입</button>
                   <input id="map-image-file" type="file" accept="image/*" class="hidden" />
                   <button id="btn-clear-map" class="btn btn-sm btn-ghost" type="button">맵 비우기</button>
+                  <button id="btn-toggle-map-hidden" class="btn btn-sm btn-ghost" type="button">맵 숨기기</button>
+                  <button id="btn-toggle-uncertainty" class="btn btn-sm btn-ghost" type="button">불확실함: OFF</button>
+                  <label id="uncertainty-radius-wrap" class="map-scale-label hidden">
+                    시야 반경
+                    <input id="uncertainty-radius-input" type="range" min="5" max="60" value="20" />
+                    <span id="uncertainty-radius-val">20%</span>
+                  </label>
                   <label class="map-scale-label">
                     맵 크기
                     <input id="map-scale-input" type="range" min="50" max="180" value="100" />
@@ -283,6 +290,14 @@
                   <button id="btn-spawn-enemy-preset" class="btn btn-sm btn-danger" type="button">프리셋 소환</button>
                 </div>
 
+                <div class="marker-create-row">
+                  <input id="saved-map-name" type="text" placeholder="맵 이름 (예: 1층 복도)" maxlength="24" />
+                  <button id="btn-save-map" class="btn btn-sm btn-outline" type="button">현재 맵 저장</button>
+                  <select id="saved-map-select" aria-label="저장된 맵 선택"></select>
+                  <button id="btn-load-saved-map" class="btn btn-sm btn-primary" type="button">맵 전환</button>
+                  <button id="btn-delete-saved-map" class="btn btn-sm btn-danger" type="button">삭제</button>
+                </div>
+
                 <div id="selected-marker-bar" class="selected-marker-bar hidden">
                   <span id="selected-marker-name" class="selected-marker-name">선택됨: ---</span>
                   <label class="map-scale-label">
@@ -290,17 +305,22 @@
                     <input id="selected-marker-size" type="range" min="24" max="120" value="48" />
                     <span id="selected-marker-size-val">48px</span>
                   </label>
+                  <button id="btn-toggle-marker-hidden" class="btn btn-sm btn-outline" type="button">플레이어에게 보이기</button>
                   <button id="btn-delete-marker" class="btn btn-sm btn-danger" type="button">마커 삭제</button>
                 </div>
               </div>
 
               <div id="map-viewport" class="map-viewport">
+                <div id="map-hidden-veil" class="map-hidden-veil hidden">
+                  GM이 현재 맵을 숨겼습니다.
+                </div>
                 <div id="map-iso-wrap" class="map-iso-wrap">
                   <div id="map-stage" class="map-stage">
                     <img id="map-image" class="map-image hidden" alt="TRPG 전술 맵" draggable="false" />
                     <div id="map-placeholder" class="map-placeholder">
                       <span>맵 이미지가 없습니다. (배경 없이도 마커 배치 가능)</span>
                     </div>
+                    <canvas id="map-fog-canvas" class="map-fog-canvas hidden"></canvas>
                     <div id="map-markers-layer" class="map-markers-layer"></div>
                   </div>
                 </div>
@@ -710,6 +730,12 @@
         3-2. 적 마커 — 기생체형 (이름·체력)
       </button>
     </div>
+
+    <div class="context-menu-group">
+      <button id="ctx-toggle-marker-hidden" class="context-menu-btn" type="button">
+        플레이어에게 보이기 / 숨기기
+      </button>
+    </div>
   </div>
 
   <!-- PC/GM 공용 마커 클릭 시트/패시브/스킬 선택 메뉴 -->
@@ -776,6 +802,10 @@
           <label class="battle-pick-item">
             <input id="battle-no-escape" type="checkbox" />
             <span>도주 불가 (스토리 필수 전투)</span>
+          </label>
+          <label class="battle-pick-item">
+            <input id="battle-is-boss" type="checkbox" />
+            <span>보스전 (시작 시 보스전 돌입 연출)</span>
           </label>
         </div>
 
