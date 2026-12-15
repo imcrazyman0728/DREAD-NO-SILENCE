@@ -58,6 +58,8 @@
   const colonyDangerPill = document.getElementById("colony-danger-pill");
   const battleRoundPill = document.getElementById("battle-round-pill");
   const battleTurnPill = document.getElementById("battle-turn-pill");
+  const btnToggleForceControl = document.getElementById("btn-toggle-force-control");
+  const battleForcedNotice = document.getElementById("battle-forced-notice");
   const btnBattleMute = document.getElementById("btn-battle-mute");
   const btnEndBattle = document.getElementById("btn-end-battle");
   const battleEnemyList = document.getElementById("battle-enemy-list");
@@ -279,6 +281,7 @@
       turnOrder: [],
       turnIndex: 0,
       noEscape: false,
+      forceControl: false,
       allies: [],
       enemies: [],
       unitStates: {},
@@ -618,6 +621,93 @@
     { level: 10, exp: 30, label: "무기 숙달 스킬 습득" },
   ];
 
+  const PERSONALITY_DEFS = {
+    순수: {
+      quote: "사그라지기 너무나도 쉬운 불씨.",
+      passive: {
+        name: "[일상] 순수",
+        desc: "민첩 판정 보정치 +1. 전투 중 적 처치 시 해당 스킬을 같은 위력으로 다른 적에게 즉시 재사용 가능.",
+      },
+      engage: {
+        name: "[인게이지] 순수",
+        desc: "즉발 — 민첩 주사위 하나의 값을 1 상승시킨다.",
+        effectType: "skill",
+        useType: "instant",
+        diceStat: "agi",
+        personalityEffect: "pure_boost_agi",
+      },
+    },
+    냉정: {
+      quote: "효율을 추구하고 인간성을 버린 불씨.",
+      passive: {
+        name: "[일상] 냉정",
+        desc: "지능 판정 보정치 +1. 전투 중 적에게 절단·꿰뚫림·박살을 부여할 때마다 6눈 주사위 1개를 얻음.",
+      },
+      engage: {
+        name: "[인게이지] 냉정",
+        desc: "카운트다운(8, 지력) — 발동 시 6눈 주사위 2개를 얻는다.",
+        effectType: "util",
+        useType: "countdown",
+        diceStat: "wis",
+        countdownMax: 8,
+        personalityEffect: "calm_gain_two_6",
+      },
+    },
+    광기: {
+      quote: "미처버렸기에 더욱 살아가기 적합한 불씨.",
+      passive: {
+        name: "[일상] 광기",
+        desc: "힘 판정 보정치 +1. 전투 중 피격 시 다음 턴 동안 무기에 '2회 사용 가능' 부여.",
+      },
+      engage: {
+        name: "[인게이지] 광기",
+        desc: "세트(힘) — 세트된 값만큼 정신력 피해를 받고, 다음 무기 피해량 +(세트된 값).",
+        effectType: "skill",
+        useType: "set",
+        diceStat: "str",
+        personalityEffect: "madness_san_for_dmg",
+      },
+    },
+    활발: {
+      quote: "재앙속에서 언젠가는 꺼질 불씨.",
+      passive: {
+        name: "[일상] 활발",
+        desc: "대인 관계 판정 보정치 +2. 살아있는 인간을 처치할 때 정신력 피해를 더 많이 받음.",
+      },
+      engage: {
+        name: "[인게이지] 활발",
+        desc: "즉발 — 다른 플레이어에게 자신의 주사위 1개를 건네주고 그 주사윗값만큼 자신의 정신력 회복.",
+        effectType: "skill",
+        useType: "instant",
+        targetAlly: true,
+        personalityEffect: "lively_give_die",
+      },
+    },
+    우울: {
+      quote: "재앙에 가장 잘 어울리는 불씨.",
+      passive: {
+        name: "[일상] 우울",
+        desc: "대인 관계 판정 보정치 -2. 살아있는 인간을 처치할 때 정신력 피해를 덜 받음.",
+      },
+      engage: {
+        name: "[인게이지] 우울",
+        desc: "즉발 — 다른 플레이어의 주사위 1개를 강탈하고 강탈한 주사윗값만큼 자신의 정신력 회복.",
+        effectType: "skill",
+        useType: "instant",
+        targetAlly: true,
+        personalityEffect: "gloomy_steal_die",
+      },
+    },
+    공명: {
+      quote: "꺼진 불씨.",
+      passive: {
+        name: "[일상] 공명",
+        desc: "동화됨. 플레이어 처치 시 감염시킴. (자아를 잃고 종말자에게 공명한 기생체에게 인게이지는 없음)",
+      },
+      engage: null,
+    },
+  };
+
   const ENEMY_PRESETS = {
     동화자: {
       enemyType: "parasite",
@@ -831,6 +921,8 @@
       job: "",
       birthAndAge: "",
       personality: "",
+      personalityType: "none",
+      calmCdCur: 8,
       str: 10,
       wis: 10,
       agi: 10,
@@ -864,6 +956,7 @@
       "job",
       "birthAndAge",
       "personality",
+      "personalityType",
       "statuses",
       "enemyCategory",
     ];
@@ -2170,7 +2263,11 @@
         desc: it.desc,
         _source: "item",
       }));
-    return [...base, ...fromItems];
+    const pDef = PERSONALITY_DEFS[sheet?.personalityType];
+    const fromPersonality = pDef?.passive
+      ? [{ ...pDef.passive, _source: "personality" }]
+      : [];
+    return [...base, ...fromItems, ...fromPersonality];
   }
 
   function getEffectiveSkills(sheet) {
@@ -2247,7 +2344,21 @@
         ]
       : [];
 
-    return [...base, ...fromItems, ...spearThrowSkills];
+    const pDef = PERSONALITY_DEFS[sheet?.personalityType];
+    const personalitySkills = pDef?.engage
+      ? [
+          {
+            ...pDef.engage,
+            countdownCur:
+              pDef.engage.useType === "countdown"
+                ? sheet?.calmCdCur ?? pDef.engage.countdownMax
+                : 0,
+            _source: "personality",
+          },
+        ]
+      : [];
+
+    return [...base, ...fromItems, ...spearThrowSkills, ...personalitySkills];
   }
 
     sheetReadonlyBadge.classList.toggle("hidden", canEdit);
@@ -2368,7 +2479,7 @@
       info.appendChild(descDiv);
       li.appendChild(info);
 
-      if (canEdit && item._source !== "item") {
+      if (canEdit && item._source !== "item" && item._source !== "personality") {
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "btn btn-danger kick-btn";
@@ -4006,14 +4117,23 @@
 
       aliveAllies.forEach((key) => {
         const pool = rollD6PoolForAlly(key);
+        const prev = state.battle.unitStates[key] || {};
+        const madnessDouble = Boolean(prev.madnessDoubleWeaponNextTurn);
         state.battle.unitStates[key] = {
-          ...(state.battle.unitStates[key] || {}),
+          ...prev,
           dicePool: pool,
           usedSkills: [],
           skillUseCounts: {},
           guarding: false,
+          madnessDoubleWeapon: madnessDouble,
+          madnessDoubleWeaponNextTurn: false,
           actionsUsed: 0,
         };
+        if (madnessDouble) {
+          hostLogAndBroadcast(
+            `🔥 [광기 - 일상] ${getUnitDisplayName(key)} 피격 효과로 이번 턴 무기를 2회 사용 가능합니다!`
+          );
+        }
         const summary = pool.length > 0
           ? pool.map((d) => `${({ str: "힘", wis: "지력", agi: "민첩" })[d.stat]} ${d.value}`).join(", ")
           : "주사위 없음";
@@ -4118,8 +4238,30 @@
     }
   }
 
+  function replenishDiceForUnit(key) {
+    if (!key || isUnitIncapacitated(key)) return;
+    const isEnemy = key.startsWith("enemy:");
+    const pool = isEnemy ? rollD6PoolForEnemy(key) : rollD6PoolForAlly(key);
+    const prev = state.battle.unitStates[key] || {};
+    state.battle.unitStates[key] = {
+      ...prev,
+      dicePool: pool,
+    };
+    const statNames = { str: "힘", wis: "지력", agi: "민첩", any: "주사위" };
+    const summary =
+      pool.length > 0
+        ? pool.map((d) => `${statNames[d.stat] || "주사위"} ${d.value}`).join(", ")
+        : "주사위 없음";
+    hostLogAndBroadcast(`🔄 [${getUnitDisplayName(key)}] 턴 종료 주사위 보충: ${summary}`);
+  }
+
   function advanceBattleTurn() {
     if (!state.isHost || !state.battle.active) return;
+    const finishedKey = state.battle.turnOrder?.[state.battle.turnIndex];
+    if (finishedKey) {
+      replenishDiceForUnit(finishedKey);
+    }
+
     let nextIdx = state.battle.turnIndex + 1;
     while (
       nextIdx < state.battle.turnOrder.length &&
@@ -4214,6 +4356,16 @@
     const prevHp = Number(sheet.hp) || 0;
 
     if (isPlayerUnit) {
+      // [광기 - 일상] 피격 시 다음 턴 동안 무기에 '2회 사용 가능' 부여
+      if (sheet.personalityType === "광기" && dmg > 0 && state.battle.active) {
+        state.battle.unitStates[targetKey] = {
+          ...(state.battle.unitStates[targetKey] || {}),
+          madnessDoubleWeaponNextTurn: true,
+        };
+        hostLogAndBroadcast(
+          `🔥 [광기 - 일상] ${name} 피격! 다음 턴 동안 무기를 2회 사용할 수 있습니다.`
+        );
+      }
       if (prevHp > 0) {
         if (prevHp - rem <= 0) {
           const excess = rem - prevHp;
@@ -4318,7 +4470,40 @@
       );
     }
 
-    // 보균체는 절단 / 꿰뚫림 / 박살 부여 시 즉시 사망
+    // [냉정 - 일상] 적에게 절단·꿰뚫림·박살 부여 시 6눈 주사위 1개 획득
+    if (
+      attackerKey &&
+      state.battle.active &&
+      getUnitSheet(attackerKey).personalityType === "냉정" &&
+      (triggeredSever ||
+        (damageType === "pierce" && sheet.pierceAcc < dmg) ||
+        options.bluntSmashOn10Plus && dmg >= 10 ||
+        (damageType === "blunt" && sheet.bluntAcc < dmg))
+    ) {
+      const aState = state.battle.unitStates[attackerKey];
+      if (aState) {
+        aState.dicePool = [
+          ...(aState.dicePool || []),
+          { id: `d-calm-${Date.now()}`, stat: "wis", value: 6 },
+        ];
+        hostLogAndBroadcast(
+          `❄ [냉정 - 일상] ${getUnitDisplayName(attackerKey)} 상태이상 부여 → 6눈 주사위 1개 획득!`
+        );
+      }
+    }
+
+    // [공명 - 일상] 플레이어 처치 시 감염시킴
+    if (
+      isPlayerUnit &&
+      sheet.hp <= 0 &&
+      attackerKey &&
+      getUnitSheet(attackerKey).personalityType === "공명"
+    ) {
+      sheet.infection = Math.min(3, (Number(sheet.infection) || 0) + 1);
+      hostLogAndBroadcast(
+        `☣ [공명 - 일상] ${getUnitDisplayName(attackerKey)}이(가) ${name}을(를) 쓰러뜨려 감염시켰습니다! (감염도 ${sheet.infection}/3)`
+      );
+    }
     if (
       !isPlayerUnit &&
       sheet.enemyCategory === "보균체" &&
@@ -4461,7 +4646,12 @@
     };
     if (!uState.skillUseCounts) uState.skillUseCounts = {};
 
-    const maxUses = Number(skill.maxUsesPerTurn) || 1;
+    // [광기 - 일상] 피격 후 다음 턴 무기 2회 사용 가능
+    const effectiveMaxUses =
+      uState.madnessDoubleWeapon && skill._source === "item"
+        ? Math.max(2, Number(skill.maxUsesPerTurn) || 1)
+        : Number(skill.maxUsesPerTurn) || 1;
+    const maxUses = effectiveMaxUses;
     const curUses = Number(uState.skillUseCounts[skillIndex] || 0);
     if (!isCounter && (curUses >= maxUses || (maxUses === 1 && uState.usedSkills.includes(skillIndex)))) {
       return;
@@ -4611,9 +4801,20 @@
             );
           }
         } else {
-          hostLogAndBroadcast(
-            `⚡ ${actorName}의 [${skill.name}] 카운트다운 완료(${nextCd} ≤ 0)! 효과 발동 & 수치 ${maxCd}로 초기화!`
-          );
+          if (skill.personalityEffect === "calm_gain_two_6") {
+            uState.dicePool = [
+              ...(uState.dicePool || []),
+              { id: `d-c1-${Date.now()}`, stat: "wis", value: 6 },
+              { id: `d-c2-${Date.now() + 1}`, stat: "agi", value: 6 },
+            ];
+            hostLogAndBroadcast(
+              `❄ [냉정 - 인게이지] ${actorName}이(가) 6눈 주사위 2개를 얻었습니다!`
+            );
+          } else {
+            hostLogAndBroadcast(
+              `⚡ ${actorName}의 [${skill.name}] 카운트다운 완료(${nextCd} ≤ 0)! 효과 발동 & 수치 ${maxCd}로 초기화!`
+            );
+          }
         }
         if (skill.specialEffect === "retreat") {
           uState.retreated = true;
@@ -4655,6 +4856,8 @@
           }
           sheet.items = items;
         }
+      } else if (skill._source === "personality") {
+        sheet.calmCdCur = skill.countdownCur;
       } else if (Number.isInteger(skill._directIdx)) {
         const directSkills = Array.isArray(sheet.skills) ? [...sheet.skills] : [];
         directSkills[skill._directIdx] = {
@@ -4696,6 +4899,68 @@
         `⚔ ${actorName}의 [${skill.name}] 발동!${useType === "set" ? ` (주사위 ${consumedDiceObjs.map((d) => d.value).join("+")})` : ""}${skill.desc ? ` — ${skill.desc}` : ""}`
       );
 
+      // 성격 [인게이지] 즉발 / 세트 특수 효과 처리
+      if (skill.personalityEffect === "pure_boost_agi") {
+        const agiDie = (uState.dicePool || []).find(
+          (d) => d.id === reqIds[0] && d.stat === "agi"
+        ) || (uState.dicePool || []).find((d) => d.stat === "agi");
+        if (!agiDie) {
+          hostLogAndBroadcast(`✖ [순수 - 인게이지] 상승시킬 민첩 주사위가 없습니다.`);
+        } else {
+          agiDie.value += 1;
+          hostLogAndBroadcast(
+            `✨ [순수 - 인게이지] ${actorName}의 민첩 주사위 값 +1 → ${agiDie.value}!`
+          );
+        }
+      } else if (skill.personalityEffect === "madness_san_for_dmg") {
+        sheet.san = Math.max(0, (Number(sheet.san) || 0) - usedDiceVal);
+        saveUnitSheet(actorKey, sheet);
+        uState.madnessBonusDamage =
+          (Number(uState.madnessBonusDamage) || 0) + usedDiceVal;
+        hostLogAndBroadcast(
+          `🔥 [광기 - 인게이지] ${actorName} 정신력 -${usedDiceVal} (남은 ${sheet.san}/${sheet.maxSan}) → 다음 무기 피해량 +${usedDiceVal}!`
+        );
+      } else if (skill.personalityEffect === "lively_give_die") {
+        const dieIdx = (uState.dicePool || []).findIndex(
+          (d) => d.id === reqIds[0]
+        );
+        const givenDie =
+          dieIdx !== -1 ? uState.dicePool[dieIdx] : (uState.dicePool || [])[0];
+        if (!givenDie || !targetKey || targetKey === actorKey) {
+          hostLogAndBroadcast(`✖ [활발 - 인게이지] 건네줄 주사위와 대상 플레이어를 선택하세요.`);
+        } else {
+          const rmIdx = uState.dicePool.indexOf(givenDie);
+          uState.dicePool.splice(rmIdx, 1);
+          const tState = state.battle.unitStates[targetKey] || { dicePool: [] };
+          tState.dicePool = [...(tState.dicePool || []), givenDie];
+          state.battle.unitStates[targetKey] = tState;
+          sheet.san = Math.min(
+            Number(sheet.maxSan) || 20,
+            (Number(sheet.san) || 0) + givenDie.value
+          );
+          saveUnitSheet(actorKey, sheet);
+          hostLogAndBroadcast(
+            `🌟 [활발 - 인게이지] ${actorName}이(가) ${getUnitDisplayName(targetKey)}에게 주사위(${givenDie.value})를 건네고 정신력 +${givenDie.value} 회복!`
+          );
+        }
+      } else if (skill.personalityEffect === "gloomy_steal_die") {
+        const tState = targetKey ? state.battle.unitStates[targetKey] : null;
+        if (!tState || !tState.dicePool || tState.dicePool.length === 0) {
+          hostLogAndBroadcast(`✖ [우울 - 인게이지] 대상 플레이어에게 강탈할 주사위가 없습니다.`);
+        } else {
+          const stolen = tState.dicePool.shift();
+          uState.dicePool = [...(uState.dicePool || []), stolen];
+          sheet.san = Math.min(
+            Number(sheet.maxSan) || 20,
+            (Number(sheet.san) || 0) + stolen.value
+          );
+          saveUnitSheet(actorKey, sheet);
+          hostLogAndBroadcast(
+            `🌑 [우울 - 인게이지] ${actorName}이(가) ${getUnitDisplayName(targetKey)}의 주사위(${stolen.value})를 강탈하고 정신력 +${stolen.value} 회복!`
+          );
+        }
+      }
+
       // [투창] 사용 시 장착된 창 해제
       if (Number.isInteger(skill.throwSpearItemIdx)) {
         const items = Array.isArray(sheet.items) ? [...sheet.items] : [];
@@ -4736,6 +5001,13 @@
           );
         }
       } else if (effectType === "attack" && targetKey && totalPower > 0) {
+        if (Number(uState.madnessBonusDamage) > 0) {
+          totalPower += Number(uState.madnessBonusDamage);
+          hostLogAndBroadcast(
+            `🔥 [광기 버프] 무기 피해량 +${uState.madnessBonusDamage} 적용!`
+          );
+          uState.madnessBonusDamage = 0;
+        }
         const dealt = applyDamageToUnit(
           targetKey,
           totalPower,
@@ -4743,6 +5015,21 @@
           skill.damageType || "none",
           dmgOptions
         );
+        // [순수 - 일상] 적 처치 시 해당 스킬 1회 즉시 재사용 가능
+        if (
+          sheet.personalityType === "순수" &&
+          targetKey.startsWith("enemy:") &&
+          Number(getUnitSheet(targetKey).hp) <= 0
+        ) {
+          uState.usedSkills = uState.usedSkills.filter((i) => i !== skillIndex);
+          uState.skillUseCounts[skillIndex] = Math.max(
+            0,
+            (uState.skillUseCounts[skillIndex] || 1) - 1
+          );
+          hostLogAndBroadcast(
+            `✨ [순수 - 일상] 적 처치! [${skill.name}]을(를) 이번 턴에 1회 더 즉시 사용할 수 있습니다!`
+          );
+        }
         if (dealt > 0) {
           applyExtraStatusesToTarget(targetKey, skill);
           if (bleedFromAgi > 0) {
@@ -4835,6 +5122,7 @@
 
   function handlePlayerBattleAction(slot, data) {
     if (!state.isHost || !state.battle.active) return;
+    if (state.battle.forceControl) return;
     const playerKey = `player:${slot.name}`;
     const activeKey = state.battle.turnOrder[state.battle.turnIndex];
     if (activeKey !== playerKey) return;
@@ -4860,7 +5148,8 @@
       if (state.battle.noEscape) return;
       const roll = rollDiceWithRig(20);
       const agi = Number(slot.sheet?.agi) || 0;
-      const bonus = Math.floor(agi / 5);
+      const pureBonus = slot.sheet?.personalityType === "순수" ? 1 : 0;
+      const bonus = Math.floor(agi / 5) + pureBonus;
       const total = roll + bonus;
       if (total >= 12) {
         state.battle.unitStates[playerKey] = {
@@ -4996,9 +5285,16 @@
     mapCard.classList.toggle("hidden", active);
     battleCard.classList.toggle("hidden", !active);
     btnEndBattle.classList.toggle("hidden", !active || !state.isHost);
+    btnToggleForceControl.classList.toggle("hidden", !active || !state.isHost);
     battleGmBar.classList.toggle("hidden", !active || !state.isHost);
 
     if (!active) return;
+    const isForced = Boolean(state.battle.forceControl);
+    if (state.isHost) {
+      btnToggleForceControl.textContent = `행동 강제: ${isForced ? "ON" : "OFF"}`;
+      btnToggleForceControl.classList.toggle("btn-danger", isForced);
+      btnToggleForceControl.classList.toggle("btn-ghost", !isForced);
+    }
     const visibleEnemies = (state.battle.enemies || []).filter(
       (k) => !isUnitIncapacitated(k)
     );
@@ -5063,9 +5359,13 @@
       });
     }
 
-    const canAct =
-      state.isHost || activeKey === `player:${state.myName}`;
+    const isMyTurn = activeKey === `player:${state.myName}`;
+    const canAct = state.isHost || (!isForced && isMyTurn);
     battleTurnControls.classList.toggle("hidden", !canAct);
+    battleForcedNotice.classList.toggle(
+      "hidden",
+      state.isHost || !isForced || !isMyTurn
+    );
     btnBattleFlee.disabled = Boolean(state.battle.noEscape);
 
     const activeSheet = getUnitSheet(activeKey);
@@ -5102,17 +5402,26 @@
       });
     }
 
-    const targetPool =
-      state.battle.phase === "enemy"
+    function updateBattleTargetOptions() {
+      const selIdx = Number(battleSkillSelect.value);
+      const selSkill = Number.isInteger(selIdx) ? skills[selIdx] : null;
+      const isAllyTarget = Boolean(selSkill?.targetAlly);
+      const targetPool = isAllyTarget
+        ? state.battle.allies.filter((k) => k !== activeKey)
+        : state.battle.phase === "enemy"
         ? state.battle.allies
         : visibleEnemies;
-    battleTargetSelect.innerHTML = "";
-    targetPool.forEach((k) => {
-      const opt = document.createElement("option");
-      opt.value = k;
-      opt.textContent = getUnitDisplayName(k);
-      battleTargetSelect.appendChild(opt);
-    });
+      battleTargetSelect.innerHTML = "";
+      targetPool.forEach((k) => {
+        const opt = document.createElement("option");
+        opt.value = k;
+        opt.textContent = getUnitDisplayName(k);
+        battleTargetSelect.appendChild(opt);
+      });
+    }
+
+    battleSkillSelect.onchange = updateBattleTargetOptions;
+    updateBattleTargetOptions();
 
     if (state.isHost) {
       battleGmTarget.innerHTML = "";
@@ -5233,6 +5542,17 @@
 
   btnBattleEndTurn.addEventListener("click", () => {
     sendOrExecBattleAction({ action: "end-turn" });
+  });
+
+  btnToggleForceControl.addEventListener("click", () => {
+    if (!state.isHost || !state.battle.active) return;
+    state.battle.forceControl = !state.battle.forceControl;
+    hostLogAndBroadcast(
+      state.battle.forceControl
+        ? "🔒 GM이 플레이어 행동 강제 모드를 켰습니다. (플레이어 직접 조작 불가)"
+        : "🔓 GM이 플레이어 행동 강제 모드를 해제했습니다. (플레이어 직접 조작 가능)"
+    );
+    syncBattleStateToAll();
   });
 
   btnGmDealDmg.addEventListener("click", () => {
@@ -5435,6 +5755,7 @@
       turnOrder: [],
       turnIndex: 0,
       noEscape: battleNoEscape.checked,
+      forceControl: false,
       allies,
       enemies,
       unitStates: initUnitStates,

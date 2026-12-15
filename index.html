@@ -340,6 +340,7 @@
                 <span id="battle-bgm-status" class="pill hidden">BGM 대기</span>
               </div>
               <div class="map-header-actions">
+                <button id="btn-toggle-force-control" class="btn btn-sm btn-ghost hidden" type="button">행동 강제: OFF</button>
                 <button id="btn-battle-mute" class="btn btn-sm btn-ghost hidden" type="button">음소거</button>
                 <button id="btn-end-battle" class="btn btn-sm btn-danger hidden" type="button">전투 종료 (맵 복귀)</button>
               </div>
@@ -364,6 +365,9 @@
                 <div id="battle-dice-pool" class="battle-dice-pool"></div>
               </div>
 
+              <div id="battle-forced-notice" class="muted hidden">
+                GM이 플레이어 행동 강제 모드를 켜서 현재 직접 조작할 수 없습니다.
+              </div>
               <div id="battle-turn-controls" class="battle-turn-controls">
                 <div class="battle-action-buttons">
                   <button id="btn-battle-skill-mode" class="btn btn-sm btn-primary" type="button">스킬</button>
@@ -467,8 +471,20 @@
                   <label for="sheet-birth-age">생년월일 및 나이</label>
                   <input id="sheet-birth-age" data-sheet-field="birthAndAge" type="text" placeholder="예: 1998.05.12 (28세)" maxlength="36" />
                 </div>
+                <div class="sheet-field">
+                  <label for="sheet-personality-type">성격 스킬 유형</label>
+                  <select id="sheet-personality-type" data-sheet-field="personalityType" class="sheet-player-select">
+                    <option value="none">미지정</option>
+                    <option value="순수">순수 (사그라지기 너무나도 쉬운 불씨)</option>
+                    <option value="냉정">냉정 (효율을 추구하고 인간성을 버린 불씨)</option>
+                    <option value="광기">광기 (미처버렸기에 더욱 살아가기 적합한 불씨)</option>
+                    <option value="활발">활발 (재앙속에서 언젠가는 꺼질 불씨)</option>
+                    <option value="우울">우울 (재앙에 가장 잘 어울리는 불씨)</option>
+                    <option value="공명">공명 (꺼진 불씨)</option>
+                  </select>
+                </div>
                 <div class="sheet-field sheet-field-full">
-                  <label for="sheet-personality">성격</label>
+                  <label for="sheet-personality">성격 메모</label>
                   <input id="sheet-personality" data-sheet-field="personality" type="text" placeholder="예: 신중하고 과묵하지만 위기 상황에서 결단력이 있음" maxlength="80" />
                 </div>
               </div>
