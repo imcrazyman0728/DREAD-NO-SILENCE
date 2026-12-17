@@ -125,6 +125,11 @@
   const sheetPanelSkills = document.getElementById("sheet-panel-skills");
   const sheetPanelItems = document.getElementById("sheet-panel-items");
   const passiveAddForm = document.getElementById("passive-add-form");
+  const passivePresetRow = document.getElementById("passive-preset-row");
+  const passivePresetSelect = document.getElementById("passive-preset-select");
+  const btnGivePassivePreset = document.getElementById("btn-give-passive-preset");
+  const nicotineToggleRow = document.getElementById("nicotine-toggle-row");
+  const nicotineCravingCb = document.getElementById("nicotine-craving-cb");
   const passiveNameInput = document.getElementById("passive-name-input");
   const passiveDescInput = document.getElementById("passive-desc-input");
   const btnAddPassive = document.getElementById("btn-add-passive");
@@ -708,6 +713,45 @@
     },
   };
 
+  const PASSIVE_PRESETS = {
+    "직업 - 퇴역군인[북한]": {
+      name: "직업 - 퇴역군인[북한]",
+      desc: "[일상] 대인관계 판정 보정치 -1, 힘 판정 보정치 +1. [인게이지] 턴 시작 시 힘 또는 민첩 주사위 1개 값 +1.",
+    },
+    "성격 - 순수": {
+      name: "성격 - 순수",
+      desc: "[일상] 민첩 판정 보정치 +1. [인게이지] 전투 중 적 처치 시 해당 스킬을 같은 위력으로 다른 적에게 즉시 재사용 가능.",
+    },
+    "장애 - 니코틴 중독": {
+      name: "장애 - 니코틴 중독",
+      desc: "[일상] 니코틴을 통한 정신력 회복 효율 +2. [인게이지] 니코틴 6시간 이상 미흡입 시 모든 주사윗값 -1 (GM 토글).",
+    },
+    "직업 - 경찰": {
+      name: "직업 - 경찰",
+      desc: "[일상] 민첩 판정 시 힘 스탯 5당 보정치 +1. [인게이지] 총기류 사용 시 피해량 +1.",
+    },
+    "성격 - 활발": {
+      name: "성격 - 활발",
+      desc: "[일상] 대인관계 관련 판정 보정치 +2.",
+    },
+    "장애 - 외상성 하악골 결손": {
+      name: "장애 - 외상성 하악골 결손",
+      desc: "[일상] 고형물 음식 섭취 불가(액체 필요). [상시] 크리티컬 확률 -5%.",
+    },
+    "직업 - 편의점 알바생": {
+      name: "직업 - 편의점 알바생",
+      desc: "[일상] 대인관계 관련 판정 보정치 +1. [인게이지] 턴 시작 시 원하는 주사위 최대 2개 재굴림.",
+    },
+    "성격 - 우울": {
+      name: "성격 - 우울",
+      desc: "[일상] 대인관계 판정 보정치 -2, 살아있는 인간 처치 시 받는 정신력 피해 반감.",
+    },
+    "장애 - 아킬레스건 단축증": {
+      name: "장애 - 아킬레스건 단축증",
+      desc: "[일상] 민첩 판정 보정치 -1. [인게이지] 턴 시작 시 첫 번째로 굴린 민첩 주사위 값 -1.",
+    },
+  };
+
   const ENEMY_PRESETS = {
     동화자: {
       enemyType: "parasite",
@@ -923,6 +967,7 @@
       personality: "",
       personalityType: "none",
       calmCdCur: 8,
+      nicotineCraving: false,
       str: 10,
       wis: 10,
       agi: 10,
@@ -2358,11 +2403,48 @@
         ]
       : [];
 
-    return [...base, ...fromItems, ...spearThrowSkills, ...personalitySkills];
+    const hasPassive = (n) => (sheet?.passives || []).some((p) => p.name === n);
+    const passiveEngageSkills = [];
+    if (hasPassive("직업 - 퇴역군인[북한]")) {
+      passiveEngageSkills.push({
+        name: "[인게이지] 퇴역군인[북한] (주사위 +1)",
+        desc: "즉발 — 선택한 힘 또는 민첩 주사위 1개의 값을 +1 상승시킨다.",
+        effectType: "skill",
+        useType: "instant",
+        diceStat: "str_agi",
+        passiveEffect: "veteran_boost_str_agi",
+        _source: "passive_engage",
+      });
+    }
+    if (hasPassive("직업 - 편의점 알바생")) {
+      passiveEngageSkills.push({
+        name: "[인게이지] 편의점 알바생 (주사위 재굴림)",
+        desc: "즉발 — 선택한 주사위 최대 2개를 다시 굴린다.",
+        effectType: "util",
+        useType: "instant",
+        diceStat: "any",
+        passiveEffect: "clerk_reroll_2",
+        _source: "passive_engage",
+      });
+    }
+
+    return [
+      ...base,
+      ...fromItems,
+      ...spearThrowSkills,
+      ...personalitySkills,
+      ...passiveEngageSkills,
+    ];
   }
 
     sheetReadonlyBadge.classList.toggle("hidden", canEdit);
     passiveAddForm.classList.toggle("hidden", !canEdit);
+    passivePresetRow.classList.toggle("hidden", !canEdit);
+    const hasNicotine = (sheet.passives || []).some(
+      (p) => p.name === "장애 - 니코틴 중독"
+    );
+    nicotineToggleRow.classList.toggle("hidden", !canEdit || !hasNicotine);
+    nicotineCravingCb.checked = Boolean(sheet.nicotineCraving);
     skillAddForm.classList.toggle("hidden", !canEdit);
     itemAddForm.classList.toggle("hidden", !canEdit);
     weaponPresetRow.classList.toggle("hidden", !canEdit);
@@ -2794,6 +2876,53 @@
   btnAddPassive.addEventListener("click", () =>
     addTrait("passives", passiveNameInput, passiveDescInput)
   );
+
+  btnGivePassivePreset.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const preset = PASSIVE_PRESETS[passivePresetSelect.value];
+    if (!preset) return;
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const passives = Array.isArray(currentSheet.passives)
+      ? [...currentSheet.passives]
+      : [];
+    if (!passives.some((p) => p.name === preset.name)) {
+      passives.push({ ...preset });
+    }
+    if (target.marker) {
+      target.marker.enemySheet = { ...currentSheet, passives };
+      syncMapToAll();
+      renderCharacterSheet();
+    } else {
+      target.entity.sheet = { ...currentSheet, passives };
+      syncRosterToAll();
+    }
+  });
+
+  nicotineCravingCb.addEventListener("change", () => {
+    if (!state.isHost) return;
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const nextSheet = {
+      ...currentSheet,
+      nicotineCraving: Boolean(nicotineCravingCb.checked),
+    };
+    if (target.marker) {
+      target.marker.enemySheet = nextSheet;
+      syncMapToAll();
+    } else {
+      target.entity.sheet = nextSheet;
+      syncRosterToAll();
+    }
+  });
   btnAddSkill.addEventListener("click", () =>
     addTrait("skills", skillNameInput, skillDescInput)
   );
@@ -4055,19 +4184,25 @@
       wis: Math.max(0, Math.floor((Number(sheet.wis) || 0) / 5)),
       agi: Math.max(0, Math.floor((Number(sheet.agi) || 0) / 5)),
     };
+    const hasPassive = (n) => (sheet.passives || []).some((p) => p.name === n);
+    const nicotinePenalty =
+      hasPassive("장애 - 니코틴 중독") && sheet.nicotineCraving ? 1 : 0;
+    const achillesPenalty = hasPassive("장애 - 아킬레스건 단축증") ? 1 : 0;
+
     const pool = [];
     ["str", "wis", "agi"].forEach((stat) => {
-      let penalty = pierce;
+      let penalty = pierce + nicotinePenalty;
       if (field === "rain" && stat === "agi") penalty += 1;
       if (field === "bush" && stat === "str") penalty += 1;
       if (field === "fog" && stat === "wis") penalty += 1;
       if (field === "pcz") penalty += 1;
       for (let i = 0; i < counts[stat]; i++) {
         const raw = Math.floor(Math.random() * 6) + 1;
+        const firstAgiPen = stat === "agi" && i === 0 ? achillesPenalty : 0;
         pool.push({
           id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           stat,
-          value: Math.max(1, raw - penalty),
+          value: Math.max(1, raw - penalty - firstAgiPen),
         });
       }
     });
@@ -4324,8 +4459,15 @@
       );
     }
 
+    const attackerSheet = attackerKey ? getUnitSheet(attackerKey) : null;
+    const hasJawDefect = (attackerSheet?.passives || []).some(
+      (p) => p.name === "장애 - 외상성 하악골 결손"
+    );
     const critRoll = options.forceCrit ? 1 : Math.floor(Math.random() * 20) + 1;
-    const critThreshold = 2 + (Number(options.critBonus) || 0);
+    const critThreshold = Math.max(
+      1,
+      2 + (Number(options.critBonus) || 0) - (hasJawDefect ? 1 : 0)
+    );
     const isCrit = Boolean(options.forceCrit) || critRoll <= critThreshold;
     const critMult = Number(options.critMultiplier) || 2;
     const dmg = isCrit ? baseDmg * critMult : baseDmg;
@@ -4899,6 +5041,46 @@
         `⚔ ${actorName}의 [${skill.name}] 발동!${useType === "set" ? ` (주사위 ${consumedDiceObjs.map((d) => d.value).join("+")})` : ""}${skill.desc ? ` — ${skill.desc}` : ""}`
       );
 
+      // 패시브 [인게이지] 효과 (퇴역군인[북한], 편의점 알바생)
+      if (skill.passiveEffect === "veteran_boost_str_agi") {
+        const die =
+          (uState.dicePool || []).find(
+            (d) =>
+              d.id === reqIds[0] && (d.stat === "str" || d.stat === "agi")
+          ) ||
+          (uState.dicePool || []).find(
+            (d) => d.stat === "str" || d.stat === "agi"
+          );
+        if (!die) {
+          hostLogAndBroadcast(`✖ [퇴역군인] 상승시킬 힘/민첩 주사위가 없습니다.`);
+        } else {
+          die.value += 1;
+          hostLogAndBroadcast(
+            `🎖 [퇴역군인 - 인게이지] ${actorName}의 ${die.stat === "str" ? "힘" : "민첩"} 주사위 값 +1 → ${die.value}!`
+          );
+        }
+      } else if (skill.passiveEffect === "clerk_reroll_2") {
+        const targets = (uState.dicePool || []).filter((d) =>
+          reqIds.includes(d.id)
+        );
+        const toReroll =
+          targets.length > 0
+            ? targets.slice(0, 2)
+            : (uState.dicePool || []).slice(0, 2);
+        if (toReroll.length === 0) {
+          hostLogAndBroadcast(`✖ [편의점 알바생] 재굴림할 주사위가 없습니다.`);
+        } else {
+          const results = toReroll.map((d) => {
+            const oldVal = d.value;
+            d.value = Math.floor(Math.random() * 6) + 1;
+            return `${oldVal}→${d.value}`;
+          });
+          hostLogAndBroadcast(
+            `🏪 [편의점 알바생 - 인게이지] ${actorName} 주사위 재굴림: ${results.join(", ")}`
+          );
+        }
+      }
+
       // 성격 [인게이지] 즉발 / 세트 특수 효과 처리
       if (skill.personalityEffect === "pure_boost_agi") {
         const agiDie = (uState.dicePool || []).find(
@@ -5001,6 +5183,13 @@
           );
         }
       } else if (effectType === "attack" && targetKey && totalPower > 0) {
+        const hasPolice = (sheet.passives || []).some(
+          (p) => p.name === "직업 - 경찰"
+        );
+        if (hasPolice && skill.weaponTag === "firearm") {
+          totalPower += 1;
+          hostLogAndBroadcast(`👮 [경찰 - 인게이지] 총기류 피해량 +1 적용!`);
+        }
         if (Number(uState.madnessBonusDamage) > 0) {
           totalPower += Number(uState.madnessBonusDamage);
           hostLogAndBroadcast(
@@ -5016,8 +5205,11 @@
           dmgOptions
         );
         // [순수 - 일상] 적 처치 시 해당 스킬 1회 즉시 재사용 가능
+        const isPure =
+          sheet.personalityType === "순수" ||
+          (sheet.passives || []).some((p) => p.name === "성격 - 순수");
         if (
-          sheet.personalityType === "순수" &&
+          isPure &&
           targetKey.startsWith("enemy:") &&
           Number(getUnitSheet(targetKey).hp) <= 0
         ) {
@@ -5148,8 +5340,15 @@
       if (state.battle.noEscape) return;
       const roll = rollDiceWithRig(20);
       const agi = Number(slot.sheet?.agi) || 0;
-      const pureBonus = slot.sheet?.personalityType === "순수" ? 1 : 0;
-      const bonus = Math.floor(agi / 5) + pureBonus;
+      const pList = slot.sheet?.passives || [];
+      const hasP = (n) => pList.some((p) => p.name === n);
+      const pureBonus =
+        slot.sheet?.personalityType === "순수" || hasP("성격 - 순수") ? 1 : 0;
+      const policeBonus = hasP("직업 - 경찰")
+        ? Math.floor((Number(slot.sheet?.str) || 0) / 5)
+        : 0;
+      const achillesPen = hasP("장애 - 아킬레스건 단축증") ? -1 : 0;
+      const bonus = Math.floor(agi / 5) + pureBonus + policeBonus + achillesPen;
       const total = roll + bonus;
       if (total >= 12) {
         state.battle.unitStates[playerKey] = {

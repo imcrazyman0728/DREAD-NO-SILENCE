@@ -592,6 +592,32 @@
 
               <!-- 패시브 탭 -->
               <div id="sheet-panel-passives" class="sheet-tab-panel hidden">
+                <div id="passive-preset-row" class="npc-add-row hidden">
+                  <select id="passive-preset-select" aria-label="패시브 프리셋 선택">
+                    <optgroup label="직업">
+                      <option value="직업 - 퇴역군인[북한]">직업 - 퇴역군인[북한] (대인 -1, 힘 +1 · 힘/민첩 주사위 +1)</option>
+                      <option value="직업 - 경찰">직업 - 경찰 (민첩 판정 시 힘5당 +1 · 총기 피해 +1)</option>
+                      <option value="직업 - 편의점 알바생">직업 - 편의점 알바생 (대인 +1 · 주사위 2개 재굴림)</option>
+                    </optgroup>
+                    <optgroup label="성격">
+                      <option value="성격 - 순수">성격 - 순수 (민첩 +1 · 적 처치 시 스킬 재사용)</option>
+                      <option value="성격 - 활발">성격 - 활발 (대인관계 판정 보정치 +2)</option>
+                      <option value="성격 - 우울">성격 - 우울 (대인 -2 · 인간 처치 정신력 피해 반감)</option>
+                    </optgroup>
+                    <optgroup label="장애">
+                      <option value="장애 - 니코틴 중독">장애 - 니코틴 중독 (알코올 회복 +2 · 미흡입 시 주사위 -1)</option>
+                      <option value="장애 - 외상성 하악골 결손">장애 - 외상성 하악골 결손 (고형물 불가 · 치명타 -5%)</option>
+                      <option value="장애 - 아킬레스건 단축증">장애 - 아킬레스건 단축증 (민첩 판정 -1 · 첫 민첩 주사위 -1)</option>
+                    </optgroup>
+                  </select>
+                  <button id="btn-give-passive-preset" class="btn btn-sm btn-outline" type="button">프리셋 추가</button>
+                </div>
+                <div id="nicotine-toggle-row" class="hidden">
+                  <label class="battle-pick-item">
+                    <input id="nicotine-craving-cb" type="checkbox" />
+                    <span>니코틴 6시간 이상 미흡입 (모든 주사윗값 -1)</span>
+                  </label>
+                </div>
                 <div id="passive-add-form" class="trait-add-row hidden">
                   <input id="passive-name-input" type="text" placeholder="패시브 이름" maxlength="32" />
                   <input id="passive-desc-input" type="text" placeholder="패시브 효과 설명" maxlength="160" />
