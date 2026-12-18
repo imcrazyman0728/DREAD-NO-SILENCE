@@ -968,6 +968,8 @@
       personalityType: "none",
       calmCdCur: 8,
       nicotineCraving: false,
+      hasCold: "false",
+      hungerStage: 0,
       str: 10,
       wis: 10,
       agi: 10,
@@ -1002,6 +1004,7 @@
       "birthAndAge",
       "personality",
       "personalityType",
+      "hasCold",
       "statuses",
       "enemyCategory",
     ];
@@ -1019,6 +1022,7 @@
       "shield",
       "imminentDeath",
       "infection",
+      "hungerStage",
       "ap",
     ];
 
@@ -1030,6 +1034,7 @@
         let num = Number(patch[key]);
         num = Number.isFinite(num) ? Math.trunc(num) : 0;
         if (key === "infection") num = Math.max(0, Math.min(3, num));
+        if (key === "hungerStage") num = Math.max(0, Math.min(4, num));
         if (key === "ap") num = Math.max(1, Math.min(10, num));
         if (key === "level") num = Math.max(0, Math.min(10, num));
         if (
@@ -1755,15 +1760,17 @@
       }
 
       const category = marker.enemySheet?.enemyCategory;
-      const defaultEnemyIcon =
+      const defaultRoleIcon =
         marker.role === "enemy"
           ? category === "감염체"
             ? "assets/marker-infected.png"
             : category === "보균체"
             ? "assets/marker-carrier.png"
             : ""
+          : marker.role === "npc" || marker.role === "player"
+          ? "assets/marker-default.png"
           : "";
-      const tokenSrc = marker.imageData || defaultEnemyIcon;
+      const tokenSrc = marker.imageData || defaultRoleIcon;
 
       if (tokenSrc) {
         const img = document.createElement("img");
@@ -2295,6 +2302,47 @@
     sheetSectionSan.classList.toggle("hidden", isParasite);
     sheetSectionEnemy.classList.toggle("hidden", !isEnemy);
 
+  const SANITY_BREAK_DEFS = {
+    순수: {
+      title: "더럽혀짐",
+      desc: "[일상] 민첩 판정 보정치 -3. [인게이지] 받는 모든 피해 +2.",
+    },
+    냉정: {
+      title: "판단불가",
+      desc: "[일상] 지능 판정 보정치 -3. [인게이지] 가하는 모든 피해 -2.",
+    },
+    광기: {
+      title: "현실자각",
+      desc: "[일상] 힘 판정 보정치 -3. [인게이지] 턴 시작 시 무작위 주사위 1개 파괴.",
+    },
+    활발: {
+      title: "자기혐오",
+      desc: "[일상] NPC와 상호작용 불가. [인게이지] 공격형 기술 사용 불가.",
+    },
+    우울: {
+      title: "이기주의",
+      desc: "[일상] 자신의 채팅이 타 플레이어에게 보이지 않음. [인게이지] 스킬형 기술 사용 불가.",
+    },
+  };
+
+  function getResolvedPersonality(sheet) {
+    if (sheet?.personalityType && sheet.personalityType !== "none") {
+      return sheet.personalityType;
+    }
+    const pList = sheet?.passives || [];
+    if (pList.some((p) => p.name === "성격 - 순수")) return "순수";
+    if (pList.some((p) => p.name === "성격 - 활발")) return "활발";
+    if (pList.some((p) => p.name === "성격 - 우울")) return "우울";
+    return "none";
+  }
+
+  function getSanityBreakState(sheet) {
+    if (!sheet || Number(sheet.san) > 0) return null;
+    const p = getResolvedPersonality(sheet);
+    const def = SANITY_BREAK_DEFS[p];
+    return def ? { personality: p, ...def } : null;
+  }
+
   function getEffectivePassives(sheet) {
     const base = (sheet?.passives || []).map((p, idx) => ({
       ...p,
@@ -2312,7 +2360,48 @@
     const fromPersonality = pDef?.passive
       ? [{ ...pDef.passive, _source: "personality" }]
       : [];
-    return [...base, ...fromItems, ...fromPersonality];
+
+    const conditionPassives = [];
+    if (String(sheet?.hasCold) === "true") {
+      conditionPassives.push({
+        name: "감기",
+        desc: "[일상] 모든 판정 보정치 -1. [인게이지] 모든 주사윗값 -1. (해결: 따뜻한 환경에서 잘 먹고 잘 쉬기)",
+        _source: "condition",
+      });
+    }
+    const hungerDefs = {
+      1: {
+        name: "배고픔 1단계 — 출출함",
+        desc: "5시간 이상 식량 미섭취. (해결: 간단하게 밥 먹기 — 소시지빵 정도)",
+      },
+      2: {
+        name: "배고픔 2단계 — 공복",
+        desc: "8시간 이상 식량 미섭취. [일상] 힘 판정 보정치 -1. (해결: 든든하게 먹기 — 갈비탕에 밥)",
+      },
+      3: {
+        name: "배고픔 3단계 — 허기",
+        desc: "12시간 이상 식량 미섭취. [일상] 힘 -3, 지능 -2. [인게이지] 가하는 피해량 -1. (해결: 많이 먹기 — 치킨 1.5마리)",
+      },
+      4: {
+        name: "배고픔 4단계 — 갈망",
+        desc: "하루 이상 식량 미섭취. [일상] 모든 판정 -5, 최대체력 -10. [인게이지] 모든 주사위 값 -3. (해결: 엄청 많이 먹기 — 피자 2판)",
+      },
+    };
+    const hStage = Number(sheet?.hungerStage) || 0;
+    if (hungerDefs[hStage]) {
+      conditionPassives.push({ ...hungerDefs[hStage], _source: "condition" });
+    }
+
+    const sanBreak = getSanityBreakState(sheet);
+    if (sanBreak) {
+      conditionPassives.push({
+        name: `[정신력 0] ${sanBreak.personality} - ${sanBreak.title}`,
+        desc: sanBreak.desc,
+        _source: "condition",
+      });
+    }
+
+    return [...base, ...fromItems, ...fromPersonality, ...conditionPassives];
   }
 
   function getEffectiveSkills(sheet) {
@@ -2561,7 +2650,7 @@
       info.appendChild(descDiv);
       li.appendChild(info);
 
-      if (canEdit && item._source !== "item" && item._source !== "personality") {
+      if (canEdit && item._source !== "item" && item._source !== "personality" && item._source !== "condition") {
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "btn btn-danger kick-btn";
@@ -2957,10 +3046,21 @@
       } else {
         const prevDead =
           target.kind === "player" && isPlayerDead(target.entity);
-        target.entity.sheet = {
+        const prevHunger = Number(target.entity.sheet?.hungerStage) || 0;
+        const nextSheet = {
           ...(target.entity.sheet || createDefaultSheet()),
           ...patch,
         };
+        if ("hungerStage" in patch) {
+          const nextHunger = Number(nextSheet.hungerStage) || 0;
+          if (prevHunger !== 4 && nextHunger === 4) {
+            nextSheet.maxHp = Math.max(1, (Number(nextSheet.maxHp) || 20) - 10);
+            nextSheet.hp = Math.min(Number(nextSheet.hp) || 0, nextSheet.maxHp);
+          } else if (prevHunger === 4 && nextHunger !== 4) {
+            nextSheet.maxHp = (Number(nextSheet.maxHp) || 10) + 10;
+          }
+        }
+        target.entity.sheet = nextSheet;
         const nowDead =
           target.kind === "player" && isPlayerDead(target.entity);
         syncRosterToAll();
@@ -3359,6 +3459,8 @@
         const text = String(data.text || "").trim();
         if (!text) return;
         const dead = isPlayerDead(authenticatedSlot);
+        const isEgoist =
+          getSanityBreakState(authenticatedSlot.sheet)?.title === "이기주의";
         const packet = {
           type: "chat",
           sender: authenticatedSlot.name,
@@ -3373,12 +3475,18 @@
           isDead: dead,
           text,
         });
-        broadcast(packet);
+        if (isEgoist) {
+          conn.send(packet);
+        } else {
+          broadcast(packet);
+        }
       } else if (data.type === "chat-image") {
         const imageData = String(data.imageData || "");
         if (!imageData.startsWith("data:image/")) return;
         const text = String(data.text || "").trim();
         const dead = isPlayerDead(authenticatedSlot);
+        const isEgoist =
+          getSanityBreakState(authenticatedSlot.sheet)?.title === "이기주의";
         const packet = {
           type: "chat-image",
           sender: authenticatedSlot.name,
@@ -3396,7 +3504,11 @@
           text,
           imageData,
         });
-        broadcast(packet);
+        if (isEgoist) {
+          conn.send(packet);
+        } else {
+          broadcast(packet);
+        }
       } else if (data.type === "battle-action") {
         handlePlayerBattleAction(authenticatedSlot, data);
       } else if (data.type === "dice") {
@@ -4188,10 +4300,12 @@
     const nicotinePenalty =
       hasPassive("장애 - 니코틴 중독") && sheet.nicotineCraving ? 1 : 0;
     const achillesPenalty = hasPassive("장애 - 아킬레스건 단축증") ? 1 : 0;
+    const coldPenalty = String(sheet.hasCold) === "true" ? 1 : 0;
+    const cravingPenalty = Number(sheet.hungerStage) === 4 ? 3 : 0;
 
     const pool = [];
     ["str", "wis", "agi"].forEach((stat) => {
-      let penalty = pierce + nicotinePenalty;
+      let penalty = pierce + nicotinePenalty + coldPenalty + cravingPenalty;
       if (field === "rain" && stat === "agi") penalty += 1;
       if (field === "bush" && stat === "str") penalty += 1;
       if (field === "fog" && stat === "wis") penalty += 1;
@@ -4236,8 +4350,12 @@
 
   function syncBattleStateToAll() {
     state.battle.colonyCoreDanger = state.colonyCoreDanger;
-    renderBattleArena();
     broadcast({ type: "battle-sync", battle: state.battle });
+    try {
+      renderBattleArena();
+    } catch (err) {
+      console.error("renderBattleArena error:", err);
+    }
   }
 
   function startBattlePhase(phase) {
@@ -4252,6 +4370,15 @@
 
       aliveAllies.forEach((key) => {
         const pool = rollD6PoolForAlly(key);
+        const aSheet = getUnitSheet(key);
+        const sanBreak = getSanityBreakState(aSheet);
+        if (sanBreak?.title === "현실자각" && pool.length > 0) {
+          const rmIdx = Math.floor(Math.random() * pool.length);
+          const [lost] = pool.splice(rmIdx, 1);
+          hostLogAndBroadcast(
+            `💔 [광기 - 현실자각] ${getUnitDisplayName(key)} 턴 시작 시 무작위 주사위 1개(${lost.value}) 파괴!`
+          );
+        }
         const prev = state.battle.unitStates[key] || {};
         const madnessDouble = Boolean(prev.madnessDoubleWeaponNextTurn);
         state.battle.unitStates[key] = {
@@ -4441,9 +4568,32 @@
       );
       baseDmg = reduced;
     }
+    const attackerSheetForHunger = attackerKey ? getUnitSheet(attackerKey) : null;
+    if (Number(attackerSheetForHunger?.hungerStage) === 3) {
+      const reduced = Math.max(0, baseDmg - 1);
+      hostLogAndBroadcast(
+        `🍽 [허기] 가하는 피해량 -1 감소 (${baseDmg} → ${reduced})`
+      );
+      baseDmg = reduced;
+    }
+    const attackerSanBreak = getSanityBreakState(attackerSheetForHunger);
+    if (attackerSanBreak?.title === "판단불가") {
+      const reduced = Math.max(0, baseDmg - 2);
+      hostLogAndBroadcast(
+        `❄ [냉정 - 판단불가] 가하는 피해량 -2 감소 (${baseDmg} → ${reduced})`
+      );
+      baseDmg = reduced;
+    }
     if (baseDmg <= 0) return 0;
 
     const preSheet = getUnitSheet(targetKey);
+    const targetSanBreak = getSanityBreakState(preSheet);
+    if (targetSanBreak?.title === "더럽혀짐") {
+      baseDmg += 2;
+      hostLogAndBroadcast(
+        `🩸 [순수 - 더럽혀짐] ${getUnitDisplayName(targetKey)} 받는 피해 +2!`
+      );
+    }
     const smashCount = getStatusValue(preSheet, "박살");
     if (smashCount > 0) {
       baseDmg += smashCount;
@@ -4806,6 +4956,20 @@
 
     const useType = skill.useType || "instant";
     const effectType = skill.effectType || "attack";
+
+    const actorSanBreak = getSanityBreakState(sheet);
+    if (actorSanBreak?.title === "자기혐오" && effectType === "attack") {
+      hostLogAndBroadcast(
+        `✖ [활발 - 자기혐오] ${getUnitDisplayName(actorKey)}은(는) 정신력이 0이어서 공격형 기술을 사용할 수 없습니다.`
+      );
+      return;
+    }
+    if (actorSanBreak?.title === "이기주의" && effectType === "skill") {
+      hostLogAndBroadcast(
+        `✖ [우울 - 이기주의] ${getUnitDisplayName(actorKey)}은(는) 정신력이 0이어서 스킬형 기술을 사용할 수 없습니다.`
+      );
+      return;
+    }
     const power = Number(skill.power) || 0;
     const actorName = getUnitDisplayName(actorKey);
     const needDiceCount = useType === "instant" ? 0 : Number(skill.diceCount) || 1;
@@ -5348,7 +5512,18 @@
         ? Math.floor((Number(slot.sheet?.str) || 0) / 5)
         : 0;
       const achillesPen = hasP("장애 - 아킬레스건 단축증") ? -1 : 0;
-      const bonus = Math.floor(agi / 5) + pureBonus + policeBonus + achillesPen;
+      const coldPen = String(slot.sheet?.hasCold) === "true" ? -1 : 0;
+      const cravingPen = Number(slot.sheet?.hungerStage) === 4 ? -5 : 0;
+      const sanBreakPen =
+        getSanityBreakState(slot.sheet)?.title === "더럽혀짐" ? -3 : 0;
+      const bonus =
+        Math.floor(agi / 5) +
+        pureBonus +
+        policeBonus +
+        achillesPen +
+        coldPen +
+        cravingPen +
+        sanBreakPen;
       const total = roll + bonus;
       if (total >= 12) {
         state.battle.unitStates[playerKey] = {
@@ -5471,6 +5646,18 @@
       if (Number(sheet.infection) > 0) {
         badges.innerHTML += `<span class="unit-mini-badge is-danger">감염 ${sheet.infection}/3</span>`;
       }
+      if (String(sheet.hasCold) === "true") {
+        badges.innerHTML += `<span class="unit-mini-badge is-danger">감기</span>`;
+      }
+      const hStage = Number(sheet.hungerStage) || 0;
+      if (hStage >= 1) {
+        const hNames = ["", "출출함", "공복", "허기", "갈망"];
+        badges.innerHTML += `<span class="unit-mini-badge is-danger">${hNames[hStage]}</span>`;
+      }
+      const sb = getSanityBreakState(sheet);
+      if (sb) {
+        badges.innerHTML += `<span class="unit-mini-badge is-danger">${sb.title}</span>`;
+      }
       if (badges.childElementCount > 0) {
         card.appendChild(badges);
       }
@@ -5561,18 +5748,32 @@
     const isMyTurn = activeKey === `player:${state.myName}`;
     const canAct = state.isHost || (!isForced && isMyTurn);
     battleTurnControls.classList.toggle("hidden", !canAct);
-    battleForcedNotice.classList.toggle(
-      "hidden",
-      state.isHost || !isForced || !isMyTurn
-    );
+    if (battleForcedNotice) {
+      battleForcedNotice.classList.toggle(
+        "hidden",
+        state.isHost || !isForced || !isMyTurn
+      );
+    }
     btnBattleFlee.disabled = Boolean(state.battle.noEscape);
 
     const activeSheet = getUnitSheet(activeKey);
     const hasBurn = getStatusValue(activeSheet, "발화") > 0;
-    btnBattleExtinguish.classList.toggle(
-      "hidden",
-      !hasBurn || !uState.dicePool || uState.dicePool.length === 0
-    );
+    if (btnBattleExtinguish) {
+      btnBattleExtinguish.classList.toggle(
+        "hidden",
+        !hasBurn || !uState.dicePool || uState.dicePool.length === 0
+      );
+    }
+
+    if (state.isHost && battleGmTarget) {
+      battleGmTarget.innerHTML = "";
+      [...(state.battle.enemies || []), ...(state.battle.allies || [])].forEach((k) => {
+        const opt = document.createElement("option");
+        opt.value = k;
+        opt.textContent = getUnitDisplayName(k);
+        battleGmTarget.appendChild(opt);
+      });
+    }
 
     // Populate skill & target selectors for active unit
     const skills = getEffectiveSkills(activeSheet);
@@ -5586,13 +5787,20 @@
       skills.forEach((sk, idx) => {
         const maxUses = Number(sk.maxUsesPerTurn) || 1;
         const curUses = Number((uState.skillUseCounts || {})[idx] || 0);
+        const sb = getSanityBreakState(activeSheet);
+        const blockedBySan =
+          (sb?.title === "자기혐오" && (sk.effectType || "attack") === "attack") ||
+          (sb?.title === "이기주의" && sk.effectType === "skill");
         const used =
+          blockedBySan ||
           curUses >= maxUses ||
           (maxUses === 1 && (uState.usedSkills || []).includes(idx));
         const opt = document.createElement("option");
         opt.value = String(idx);
         opt.disabled = used;
-        opt.textContent = used
+        opt.textContent = blockedBySan
+          ? `${sk.name} (${sb.title} 사용불가)`
+          : used
           ? `${sk.name} (사용됨)`
           : maxUses > 1
           ? `${sk.name} (${maxUses - curUses}/${maxUses}회)`
@@ -5621,16 +5829,6 @@
 
     battleSkillSelect.onchange = updateBattleTargetOptions;
     updateBattleTargetOptions();
-
-    if (state.isHost) {
-      battleGmTarget.innerHTML = "";
-      [...state.battle.enemies, ...state.battle.allies].forEach((k) => {
-        const opt = document.createElement("option");
-        opt.value = k;
-        opt.textContent = getUnitDisplayName(k);
-        battleGmTarget.appendChild(opt);
-      });
-    }
   }
 
   function sendOrExecBattleAction(payload) {
@@ -5969,7 +6167,6 @@
       triggerBossIntro();
     }
 
-    broadcast({ type: "battle-start", battle: state.battle });
     const fieldNames = {
       normal: "기본",
       rain: "비",
@@ -5998,6 +6195,7 @@
     });
 
     startBattlePhase(firstPhase);
+    broadcast({ type: "battle-start", battle: state.battle });
   });
 
   btnEndBattle.addEventListener("click", () => {

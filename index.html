@@ -379,7 +379,7 @@
                 </div>
 
                 <!-- 스킬 사용 선택 바 -->
-                <div id="battle-skill-box" class="battle-skill-box hidden">
+                <div id="battle-skill-box" class="battle-skill-box">
                   <select id="battle-skill-select" aria-label="사용할 스킬"></select>
                   <select id="battle-target-select" aria-label="대상 선택"></select>
                   <button id="btn-exec-battle-skill" class="btn btn-sm btn-primary" type="button">발동</button>
@@ -561,6 +561,23 @@
                 <div class="sheet-field">
                   <label for="sheet-infection">감염도 (0~3)</label>
                   <input id="sheet-infection" data-sheet-field="infection" type="number" min="0" max="3" />
+                </div>
+                <div class="sheet-field">
+                  <label for="sheet-has-cold">감기 여부</label>
+                  <select id="sheet-has-cold" data-sheet-field="hasCold" class="sheet-player-select">
+                    <option value="false">정상</option>
+                    <option value="true">감기 (판정 -1 · 주사위 -1)</option>
+                  </select>
+                </div>
+                <div class="sheet-field">
+                  <label for="sheet-hunger-stage">배고픔 단계</label>
+                  <select id="sheet-hunger-stage" data-sheet-field="hungerStage" class="sheet-player-select">
+                    <option value="0">정상 (0단계)</option>
+                    <option value="1">출출함 (1단계 · 5시간+)</option>
+                    <option value="2">공복 (2단계 · 8시간+)</option>
+                    <option value="3">허기 (3단계 · 12시간+)</option>
+                    <option value="4">갈망 (4단계 · 24시간+)</option>
+                  </select>
                 </div>
                 <div class="sheet-field sheet-field-full">
                   <label for="sheet-statuses">상태이상 / 버프</label>
