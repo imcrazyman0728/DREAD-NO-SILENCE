@@ -2976,6 +2976,9 @@
 
     nameInput.value = "";
     descInput.value = "";
+    if (kind === "skills") {
+      skillPowerInput.value = "0";
+    }
   }
 
   function removeTrait(kind, index) {
@@ -3824,7 +3827,15 @@
             renderBattleArena();
           }
         } else if (data.type === "battle-end") {
-          state.battle.active = false;
+          // 전투 종료 시 잔여 방어도 초기화
+    [...(state.battle.allies || []), ...(state.battle.enemies || [])].forEach((unitKey) => {
+      const uSheet = getUnitSheet(unitKey);
+      if (Number(uSheet.shield) > 0) {
+        saveUnitSheet(unitKey, { ...uSheet, shield: 0 });
+      }
+    });
+
+    state.battle.active = false;
           stopBattleBgm();
           renderBattleArena();
         } else if (data.type === "session-restore") {
@@ -4489,21 +4500,14 @@
         const summary = pool.map((d) => d.value).join(", ");
         hostLogAndBroadcast(`[적 턴] ${getUnitDisplayName(key)} 행동력(${pool.length}) 주사위: ${summary}`);
 
-        // [턴 시작] 적 패시브 처리 (예: 걷는 머리 '재빠름')
+        // [턴 시작] 적 패시브 처리 (예: 걷는 머리 '재빠름' 2턴 경과 퇴각)
         const eSheet = { ...getUnitSheet(key) };
         const hasSwift = (eSheet.passives || []).some((p) => p.name === "재빠름");
-        if (hasSwift) {
-          eSheet.shield = (Number(eSheet.shield) || 0) + 3;
-          saveUnitSheet(key, eSheet);
+        if (hasSwift && nextTurns >= 2) {
+          state.battle.unitStates[key].retreated = true;
           hostLogAndBroadcast(
-            `🛡 [재빠름] ${getUnitDisplayName(key)} 방어도 +3 (현재 ${eSheet.shield})`
+            `💨 [재빠름] ${getUnitDisplayName(key)} 2턴 경과 → '생존 본능' 발동으로 전장 퇴각!`
           );
-          if (nextTurns >= 2) {
-            state.battle.unitStates[key].retreated = true;
-            hostLogAndBroadcast(
-              `💨 [재빠름] ${getUnitDisplayName(key)} 2턴 경과 → '생존 본능' 발동으로 전장 퇴각!`
-            );
-          }
         }
       });
     }
@@ -4536,6 +4540,29 @@
     if (!key) return;
     const sheet = { ...getUnitSheet(key) };
     const field = state.battle.active ? state.battle.fieldType || "normal" : "normal";
+    let sheetDirty = false;
+
+    // 턴 시작 시 모든 유닛(아군/적) 기존 방어도 초기화
+    if (Number(sheet.shield) > 0) {
+      sheet.shield = 0;
+      sheetDirty = true;
+      hostLogAndBroadcast(`🛡 ${getUnitDisplayName(key)} 턴 시작: 기존 방어도 초기화`);
+    }
+
+    // [턴 시작] 적 패시브 '재빠름' (방어도 3 획득)
+    if ((sheet.passives || []).some((p) => p.name === "재빠름")) {
+      sheet.shield = (Number(sheet.shield) || 0) + 3;
+      sheetDirty = true;
+      hostLogAndBroadcast(
+        `🛡 [재빠름] ${getUnitDisplayName(key)} 방어도 +3 (현재 ${sheet.shield})`
+      );
+    }
+
+    if (sheetDirty) {
+      saveUnitSheet(key, sheet);
+      syncRosterToAll();
+      syncMapToAll();
+    }
 
     // P.C.Z 기생체 전용 효과: 매 턴 체력 3 회복
     if (
@@ -5817,6 +5844,9 @@
     const isMyTurn = activeKey === `player:${state.myName}`;
     const canAct = state.isHost || (!isForced && isMyTurn);
     battleTurnControls.classList.toggle("hidden", !canAct);
+    if (state.isHost && state.battle.phase === "enemy" && battleSkillBox) {
+      battleSkillBox.classList.remove("hidden");
+    }
     if (battleForcedNotice) {
       battleForcedNotice.classList.toggle(
         "hidden",
@@ -6249,6 +6279,12 @@
         : `전투가 시작되었습니다! [전장: ${fieldNames[fieldType]}]`
     );
 
+    // 전투 시작 시 이전 전투에서 남은 방어도 초기화
+    [...state.battle.allies, ...state.battle.enemies].forEach((unitKey) => {
+      const uSheet = { ...getUnitSheet(unitKey), shield: 0 };
+      saveUnitSheet(unitKey, uSheet);
+    });
+
     // [전투 시작] 패시브 처리 (예: 꿈틀거리는 동화자 '준비')
     state.battle.enemies.forEach((enemyKey) => {
       const sheet = { ...getUnitSheet(enemyKey) };
@@ -6300,6 +6336,14 @@
       hostLogAndBroadcast(`🏆 처치 보상 총 경험치 ${totalExp} → 생존자 ${survivingPlayers.length}명에게 각 ${eachExp} 지급!`);
       survivingPlayers.forEach((slot) => awardExpAndCheckLevelUp(slot, eachExp));
     }
+
+    // 전투 종료 시 잔여 방어도 초기화
+    [...(state.battle.allies || []), ...(state.battle.enemies || [])].forEach((unitKey) => {
+      const uSheet = getUnitSheet(unitKey);
+      if (Number(uSheet.shield) > 0) {
+        saveUnitSheet(unitKey, { ...uSheet, shield: 0 });
+      }
+    });
 
     state.battle.active = false;
     stopBattleBgm();
