@@ -645,6 +645,16 @@
 
               <!-- 스킬 탭 -->
               <div id="sheet-panel-skills" class="sheet-tab-panel hidden">
+                <div id="skill-preset-row" class="npc-add-row hidden">
+                  <select id="skill-preset-select" aria-label="스킬 프리셋 선택">
+                    <optgroup label="기본 수비 스킬">
+                      <option value="방어">방어 (스킬형 · 세트(힘) · 방어도 획득)</option>
+                      <option value="예측">예측 (스킬형 · 세트(지능) · 방어도 획득)</option>
+                      <option value="회피">회피 (스킬형 · 세트(민첩) · 방어도 획득)</option>
+                    </optgroup>
+                  </select>
+                  <button id="btn-give-skill-preset" class="btn btn-sm btn-outline" type="button">프리셋 추가</button>
+                </div>
                 <div id="skill-add-form" class="skill-add-grid hidden">
                   <input id="skill-name-input" type="text" placeholder="스킬 이름" maxlength="32" />
                   <select id="skill-effect-type" aria-label="스킬 효과 유형">

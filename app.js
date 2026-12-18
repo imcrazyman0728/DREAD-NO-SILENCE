@@ -134,6 +134,9 @@
   const passiveDescInput = document.getElementById("passive-desc-input");
   const btnAddPassive = document.getElementById("btn-add-passive");
   const passiveListEl = document.getElementById("passive-list");
+  const skillPresetRow = document.getElementById("skill-preset-row");
+  const skillPresetSelect = document.getElementById("skill-preset-select");
+  const btnGiveSkillPreset = document.getElementById("btn-give-skill-preset");
   const skillAddForm = document.getElementById("skill-add-form");
   const skillNameInput = document.getElementById("skill-name-input");
   const skillEffectType = document.getElementById("skill-effect-type");
@@ -749,6 +752,45 @@
     "장애 - 아킬레스건 단축증": {
       name: "장애 - 아킬레스건 단축증",
       desc: "[일상] 민첩 판정 보정치 -1. [인게이지] 턴 시작 시 첫 번째로 굴린 민첩 주사위 값 -1.",
+    },
+  };
+
+  const SKILL_PRESETS = {
+    방어: {
+      name: "방어",
+      desc: "[격발] (세트된 값) 만큼 방어도를 얻음.",
+      effectType: "skill",
+      useType: "set",
+      diceStat: "str",
+      diceCount: 1,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "none",
+    },
+    예측: {
+      name: "예측",
+      desc: "[격발] (세트된 값) 만큼 방어도를 얻음.",
+      effectType: "skill",
+      useType: "set",
+      diceStat: "wis",
+      diceCount: 1,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "none",
+    },
+    회피: {
+      name: "회피",
+      desc: "[격발] (세트된 값) 만큼 방어도를 얻음.",
+      effectType: "skill",
+      useType: "set",
+      diceStat: "agi",
+      diceCount: 1,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "none",
     },
   };
 
@@ -2302,6 +2344,38 @@
     sheetSectionSan.classList.toggle("hidden", isParasite);
     sheetSectionEnemy.classList.toggle("hidden", !isEnemy);
 
+    sheetReadonlyBadge.classList.toggle("hidden", canEdit);
+    passiveAddForm.classList.toggle("hidden", !canEdit);
+    passivePresetRow.classList.toggle("hidden", !canEdit);
+    const hasNicotine = (sheet.passives || []).some(
+      (p) => p.name === "장애 - 니코틴 중독"
+    );
+    nicotineToggleRow.classList.toggle("hidden", !canEdit || !hasNicotine);
+    nicotineCravingCb.checked = Boolean(sheet.nicotineCraving);
+    skillPresetRow.classList.toggle("hidden", !canEdit);
+    skillAddForm.classList.toggle("hidden", !canEdit);
+    itemAddForm.classList.toggle("hidden", !canEdit);
+    weaponPresetRow.classList.toggle("hidden", !canEdit);
+
+    sheetInputs.forEach((inp) => {
+      const field = inp.dataset.sheetField;
+      inp.disabled = !canEdit;
+      if (document.activeElement !== inp) {
+        inp.value = sheet[field] ?? "";
+      }
+    });
+
+    renderTraitList(
+      "passives",
+      getEffectivePassives(sheet),
+      passiveListEl,
+      canEdit
+    );
+    renderTraitList("skills", getEffectiveSkills(sheet), skillListEl, canEdit);
+    renderItemList(sheet.items || [], itemListEl, canEdit);
+    updateSheetTabUI();
+  }
+
   const SANITY_BREAK_DEFS = {
     순수: {
       title: "더럽혀짐",
@@ -2524,37 +2598,6 @@
       ...personalitySkills,
       ...passiveEngageSkills,
     ];
-  }
-
-    sheetReadonlyBadge.classList.toggle("hidden", canEdit);
-    passiveAddForm.classList.toggle("hidden", !canEdit);
-    passivePresetRow.classList.toggle("hidden", !canEdit);
-    const hasNicotine = (sheet.passives || []).some(
-      (p) => p.name === "장애 - 니코틴 중독"
-    );
-    nicotineToggleRow.classList.toggle("hidden", !canEdit || !hasNicotine);
-    nicotineCravingCb.checked = Boolean(sheet.nicotineCraving);
-    skillAddForm.classList.toggle("hidden", !canEdit);
-    itemAddForm.classList.toggle("hidden", !canEdit);
-    weaponPresetRow.classList.toggle("hidden", !canEdit);
-
-    sheetInputs.forEach((inp) => {
-      const field = inp.dataset.sheetField;
-      inp.disabled = !canEdit;
-      if (document.activeElement !== inp) {
-        inp.value = sheet[field] ?? "";
-      }
-    });
-
-    renderTraitList(
-      "passives",
-      getEffectivePassives(sheet),
-      passiveListEl,
-      canEdit
-    );
-    renderTraitList("skills", getEffectiveSkills(sheet), skillListEl, canEdit);
-    renderItemList(sheet.items || [], itemListEl, canEdit);
-    updateSheetTabUI();
   }
 
   function updateSheetTabUI() {
@@ -3015,6 +3058,32 @@
   btnAddSkill.addEventListener("click", () =>
     addTrait("skills", skillNameInput, skillDescInput)
   );
+
+  btnGiveSkillPreset.addEventListener("click", () => {
+    if (!state.isHost) return;
+    const preset = SKILL_PRESETS[skillPresetSelect.value];
+    if (!preset) return;
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const skills = Array.isArray(currentSheet.skills)
+      ? [...currentSheet.skills]
+      : [];
+    if (!skills.some((s) => s.name === preset.name)) {
+      skills.push({ ...preset });
+    }
+    if (target.marker) {
+      target.marker.enemySheet = { ...currentSheet, skills };
+      syncMapToAll();
+      renderCharacterSheet();
+    } else {
+      target.entity.sheet = { ...currentSheet, skills };
+      syncRosterToAll();
+    }
+  });
 
   sheetPlayerSelect.addEventListener("change", () => {
     state.selectedSheetKey = sheetPlayerSelect.value;
