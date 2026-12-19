@@ -133,6 +133,10 @@
   const btnGivePassivePreset = document.getElementById("btn-give-passive-preset");
   const nicotineToggleRow = document.getElementById("nicotine-toggle-row");
   const nicotineCravingCb = document.getElementById("nicotine-craving-cb");
+  const caffeineToggleRow = document.getElementById("caffeine-toggle-row");
+  const caffeineCravingCb = document.getElementById("caffeine-craving-cb");
+  const houndNameRow = document.getElementById("hound-name-row");
+  const houndNameInput = document.getElementById("hound-name-input");
   const passiveNameInput = document.getElementById("passive-name-input");
   const passiveDescInput = document.getElementById("passive-desc-input");
   const btnAddPassive = document.getElementById("btn-add-passive");
@@ -756,9 +760,51 @@
       name: "장애 - 아킬레스건 단축증",
       desc: "[일상] 민첩 판정 보정치 -1. [인게이지] 턴 시작 시 첫 번째로 굴린 민첩 주사위 값 -1.",
     },
+    "직업 - 서예가": {
+      name: "직업 - 서예가",
+      desc: "[일상] 정신력 회복 효율 +2.",
+    },
+    "장애 - 카폐인 중독": {
+      name: "장애 - 카폐인 중독",
+      desc: "[일상] 카폐인을 통한 정신력 회복 효율 +2. [상시] 카폐인을 6시간 이상 섭취하지 못했다면 모든 주사윗값 -1 (GM 토글).",
+    },
+    "직업 - 개 조련사": {
+      name: "직업 - 개 조련사",
+      desc: "[일상] '아이리시 울프하운드' 보유. (이름은 유저가 자유롭게 설정 가능)",
+    },
+    "장애 - 대인기피증": {
+      name: "장애 - 대인기피증",
+      desc: "[일상] 대인관계 관련 판정 보정치 -2.",
+    },
   };
 
   const SKILL_PRESETS = {
+    "직업 - 서예가": {
+      name: "직업 - 서예가",
+      desc: "[격발] 모든 플레이어가 방어도를 2 얻음.",
+      effectType: "skill",
+      useType: "countdown",
+      diceStat: "wis",
+      diceCount: 1,
+      countdownMax: 4,
+      countdownCur: 4,
+      power: 2,
+      damageType: "none",
+      passiveEffect: "calligrapher_all_shield_2",
+    },
+    "직업 - 개 조련사": {
+      name: "직업 - 개 조련사",
+      desc: "[발동] 플레이어 진영의 아이리시 울프하운드에게 힘 3 부여 (한 턴 피해량 +3, 턴 시작 시 초기화).",
+      effectType: "skill",
+      useType: "countdown",
+      diceStat: "wis",
+      diceCount: 1,
+      countdownMax: 4,
+      countdownCur: 4,
+      power: 3,
+      damageType: "none",
+      passiveEffect: "dog_trainer_hound_might_3",
+    },
     방어: {
       name: "방어",
       desc: "[격발] (세트된 값) 만큼 방어도를 얻음.",
@@ -1012,7 +1058,12 @@
       personality: "",
       personalityType: "none",
       calmCdCur: 8,
+      calligrapherCdCur: 4,
+      dogTrainerCdCur: 4,
+      houndName: "아이리시 울프하운드",
+      powerBuff: 0,
       nicotineCraving: false,
+      caffeineCraving: false,
       hasCold: "false",
       hungerStage: 0,
       str: 10,
@@ -2355,6 +2406,18 @@
     );
     nicotineToggleRow.classList.toggle("hidden", !canEdit || !hasNicotine);
     nicotineCravingCb.checked = Boolean(sheet.nicotineCraving);
+    const hasCaffeine = (sheet.passives || []).some(
+      (p) => p.name === "장애 - 카폐인 중독"
+    );
+    caffeineToggleRow.classList.toggle("hidden", !canEdit || !hasCaffeine);
+    caffeineCravingCb.checked = Boolean(sheet.caffeineCraving);
+    const hasDogTrainer = (sheet.passives || []).some(
+      (p) => p.name === "직업 - 개 조련사"
+    );
+    houndNameRow.classList.toggle("hidden", !canEdit || !hasDogTrainer);
+    if (document.activeElement !== houndNameInput) {
+      houndNameInput.value = sheet.houndName ?? "아이리시 울프하운드";
+    }
     skillPresetRow.classList.toggle("hidden", !canEdit);
     skillAddForm.classList.toggle("hidden", !canEdit);
     itemAddForm.classList.toggle("hidden", !canEdit);
@@ -2590,6 +2653,37 @@
         useType: "instant",
         diceStat: "any",
         passiveEffect: "clerk_reroll_2",
+        _source: "passive_engage",
+      });
+    }
+    if (hasPassive("직업 - 서예가")) {
+      passiveEngageSkills.push({
+        name: "직업 - 서예가",
+        desc: "카운트다운 (4) (지능) — [격발] 모든 플레이어가 방어도를 2 얻음.",
+        effectType: "skill",
+        useType: "countdown",
+        diceStat: "wis",
+        diceCount: 1,
+        countdownMax: 4,
+        countdownCur: sheet?.calligrapherCdCur ?? 4,
+        power: 2,
+        passiveEffect: "calligrapher_all_shield_2",
+        _source: "passive_engage",
+      });
+    }
+    if (hasPassive("직업 - 개 조련사")) {
+      const hName = (sheet?.houndName || "").trim() || "아이리시 울프하운드";
+      passiveEngageSkills.push({
+        name: "직업 - 개 조련사",
+        desc: `카운트다운 (4) (지능) — [발동] 플레이어 진영에 '${hName}'이(가) 존재한다면 해당 개체에게 힘 3 부여.`,
+        effectType: "skill",
+        useType: "countdown",
+        diceStat: "wis",
+        diceCount: 1,
+        countdownMax: 4,
+        countdownCur: sheet?.dogTrainerCdCur ?? 4,
+        power: 3,
+        passiveEffect: "dog_trainer_hound_might_3",
         _source: "passive_engage",
       });
     }
@@ -3056,6 +3150,68 @@
     if (target.marker) {
       target.marker.enemySheet = nextSheet;
       syncMapToAll();
+    } else {
+      target.entity.sheet = nextSheet;
+      syncRosterToAll();
+    }
+  });
+  houndNameInput.addEventListener("change", () => {
+    if (!state.isHost) return;
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const nextSheet = {
+      ...currentSheet,
+      houndName: houndNameInput.value.trim() || "아이리시 울프하운드",
+    };
+    if (target.marker) {
+      target.marker.enemySheet = nextSheet;
+      syncMapToAll();
+      renderCharacterSheet();
+    } else {
+      target.entity.sheet = nextSheet;
+      syncRosterToAll();
+    }
+  });
+  caffeineCravingCb.addEventListener("change", () => {
+    if (!state.isHost) return;
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const nextSheet = {
+      ...currentSheet,
+      caffeineCraving: Boolean(caffeineCravingCb.checked),
+    };
+    if (target.marker) {
+      target.marker.enemySheet = nextSheet;
+      syncMapToAll();
+    } else {
+      target.entity.sheet = nextSheet;
+      syncRosterToAll();
+    }
+  });
+  houndNameInput.addEventListener("change", () => {
+    if (!state.isHost) return;
+    const target = getSheetEntryByKey(state.selectedSheetKey);
+    if (!target) return;
+    const currentSheet =
+      target.marker?.enemySheet ||
+      target.entity?.sheet ||
+      createDefaultSheet();
+    const nextSheet = {
+      ...currentSheet,
+      houndName: houndNameInput.value.trim() || "아이리시 울프하운드",
+    };
+    if (target.marker) {
+      target.marker.enemySheet = nextSheet;
+      syncMapToAll();
+      renderCharacterSheet();
     } else {
       target.entity.sheet = nextSheet;
       syncRosterToAll();
@@ -3830,11 +3986,11 @@
             renderBattleArena();
           }
         } else if (data.type === "battle-end") {
-          // 전투 종료 시 잔여 방어도 초기화
+          // 전투 종료 시 잔여 방어도·힘 버프 초기화
     [...(state.battle.allies || []), ...(state.battle.enemies || [])].forEach((unitKey) => {
       const uSheet = getUnitSheet(unitKey);
-      if (Number(uSheet.shield) > 0) {
-        saveUnitSheet(unitKey, { ...uSheet, shield: 0 });
+      if (Number(uSheet.shield) > 0 || Number(uSheet.powerBuff) > 0) {
+        saveUnitSheet(unitKey, { ...uSheet, shield: 0, powerBuff: 0 });
       }
     });
 
@@ -4382,13 +4538,16 @@
     const hasPassive = (n) => (sheet.passives || []).some((p) => p.name === n);
     const nicotinePenalty =
       hasPassive("장애 - 니코틴 중독") && sheet.nicotineCraving ? 1 : 0;
+    const caffeinePenalty =
+      hasPassive("장애 - 카폐인 중독") && sheet.caffeineCraving ? 1 : 0;
     const achillesPenalty = hasPassive("장애 - 아킬레스건 단축증") ? 1 : 0;
     const coldPenalty = String(sheet.hasCold) === "true" ? 1 : 0;
     const cravingPenalty = Number(sheet.hungerStage) === 4 ? 3 : 0;
 
     const pool = [];
     ["str", "wis", "agi"].forEach((stat) => {
-      let penalty = pierce + nicotinePenalty + coldPenalty + cravingPenalty;
+      let penalty =
+        pierce + nicotinePenalty + caffeinePenalty + coldPenalty + cravingPenalty;
       if (field === "rain" && stat === "agi") penalty += 1;
       if (field === "bush" && stat === "str") penalty += 1;
       if (field === "fog" && stat === "wis") penalty += 1;
@@ -4528,11 +4687,16 @@
     const field = state.battle.active ? state.battle.fieldType || "normal" : "normal";
     let sheetDirty = false;
 
-    // 턴 시작 시 모든 유닛(아군/적) 기존 방어도 초기화
+    // 턴 시작 시 모든 유닛(아군/적) 기존 방어도 및 힘 버프 초기화
     if (Number(sheet.shield) > 0) {
       sheet.shield = 0;
       sheetDirty = true;
       hostLogAndBroadcast(`🛡 ${getUnitDisplayName(key)} 턴 시작: 기존 방어도 초기화`);
+    }
+    if (Number(sheet.powerBuff) > 0) {
+      sheet.powerBuff = 0;
+      sheetDirty = true;
+      hostLogAndBroadcast(`💪 ${getUnitDisplayName(key)} 턴 시작: 기존 힘 버프 초기화`);
     }
 
     // [턴 시작] 적 패시브 '재빠름' (방어도 3 획득)
@@ -4683,6 +4847,13 @@
       baseDmg = reduced;
     }
     const attackerSheetForHunger = attackerKey ? getUnitSheet(attackerKey) : null;
+    if (Number(attackerSheetForHunger?.powerBuff) > 0) {
+      const powBuff = Number(attackerSheetForHunger.powerBuff) || 0;
+      baseDmg += powBuff;
+      hostLogAndBroadcast(
+        `💪 [힘 +${powBuff}] ${getUnitDisplayName(attackerKey)} 피해량 증가 (${baseDmg - powBuff} → ${baseDmg})`
+      );
+    }
     if (Number(attackerSheetForHunger?.hungerStage) === 3) {
       const reduced = Math.max(0, baseDmg - 1);
       hostLogAndBroadcast(
@@ -5255,6 +5426,36 @@
           if (dealt > 0) {
             applyExtraStatusesToTarget(targetKey, skill);
           }
+        } else if (skill.passiveEffect === "calligrapher_all_shield_2") {
+          const allyTargets = (state.battle.allies || []).filter(
+            (k) => !isUnitIncapacitated(k)
+          );
+          allyTargets.forEach((allyKey) => {
+            const allySheet = { ...getUnitSheet(allyKey) };
+            allySheet.shield = (Number(allySheet.shield) || 0) + (power || 2);
+            saveUnitSheet(allyKey, allySheet);
+          });
+          hostLogAndBroadcast(
+            `🖌 [직업 - 서예가] 모든 플레이어(${allyTargets.length}명)가 방어도를 +${power || 2} 얻었습니다!`
+          );
+        } else if (skill.passiveEffect === "dog_trainer_hound_might_3") {
+          const hName = (sheet.houndName || "").trim() || "아이리시 울프하운드";
+          const houndKey = (state.battle.allies || []).find(
+            (k) => !isUnitIncapacitated(k) && getUnitDisplayName(k) === hName
+          );
+          if (!houndKey) {
+            hostLogAndBroadcast(
+              `🐕 [직업 - 개 조련사] 플레이어 진영에 '${hName}'이(가) 존재하지 않아 효과가 발동하지 않았습니다.`
+            );
+          } else {
+            const hSheet = { ...getUnitSheet(houndKey) };
+            const gain = power || 3;
+            hSheet.powerBuff = (Number(hSheet.powerBuff) || 0) + gain;
+            saveUnitSheet(houndKey, hSheet);
+            hostLogAndBroadcast(
+              `🐕 [직업 - 개 조련사] 물어와! '${hName}'에게 [힘 +${gain}] 부여! (현재 힘 +${hSheet.powerBuff})`
+            );
+          }
         } else if (effectType === "skill" && power > 0) {
           sheet.shield = (Number(sheet.shield) || 0) + power;
           saveUnitSheet(actorKey, sheet);
@@ -5284,6 +5485,10 @@
         }
       } else if (skill._source === "personality") {
         sheet.calmCdCur = skill.countdownCur;
+      } else if (skill.passiveEffect === "calligrapher_all_shield_2" && skill._source === "passive_engage") {
+        sheet.calligrapherCdCur = skill.countdownCur;
+      } else if (skill.passiveEffect === "dog_trainer_hound_might_3" && skill._source === "passive_engage") {
+        sheet.dogTrainerCdCur = skill.countdownCur;
       } else if (Number.isInteger(skill._directIdx)) {
         const directSkills = Array.isArray(sheet.skills) ? [...sheet.skills] : [];
         directSkills[skill._directIdx] = {
@@ -5769,6 +5974,9 @@
       badges.className = "battle-unit-badges";
       if (Number(sheet.shield) > 0) {
         badges.innerHTML += `<span class="unit-mini-badge is-shield">방어 ${sheet.shield}</span>`;
+      }
+      if (Number(sheet.powerBuff) > 0) {
+        badges.innerHTML += `<span class="unit-mini-badge is-guard">힘 +${sheet.powerBuff}</span>`;
       }
       if (uState.guarding) {
         badges.innerHTML += `<span class="unit-mini-badge is-guard">대비중</span>`;
@@ -6418,9 +6626,9 @@
         : `전투가 시작되었습니다! [전장: ${fieldNames[fieldType]}]`
     );
 
-    // 전투 시작 시 이전 전투에서 남은 방어도 초기화
+    // 전투 시작 시 이전 전투에서 남은 방어도·힘 버프 초기화
     [...state.battle.allies, ...state.battle.enemies].forEach((unitKey) => {
-      const uSheet = { ...getUnitSheet(unitKey), shield: 0 };
+      const uSheet = { ...getUnitSheet(unitKey), shield: 0, powerBuff: 0 };
       saveUnitSheet(unitKey, uSheet);
     });
 
@@ -6511,11 +6719,11 @@
       survivingPlayers.forEach((slot) => awardExpAndCheckLevelUp(slot, eachExp));
     }
 
-    // 전투 종료 시 잔여 방어도 초기화
+    // 전투 종료 시 잔여 방어도·힘 버프 초기화
     [...(state.battle.allies || []), ...(state.battle.enemies || [])].forEach((unitKey) => {
       const uSheet = getUnitSheet(unitKey);
-      if (Number(uSheet.shield) > 0) {
-        saveUnitSheet(unitKey, { ...uSheet, shield: 0 });
+      if (Number(uSheet.shield) > 0 || Number(uSheet.powerBuff) > 0) {
+        saveUnitSheet(unitKey, { ...uSheet, shield: 0, powerBuff: 0 });
       }
     });
 

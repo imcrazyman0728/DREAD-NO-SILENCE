@@ -623,6 +623,8 @@
                       <option value="직업 - 퇴역군인[북한]">직업 - 퇴역군인[북한] (대인 -1, 힘 +1 · 힘/민첩 주사위 +1)</option>
                       <option value="직업 - 경찰">직업 - 경찰 (민첩 판정 시 힘5당 +1 · 총기 피해 +1)</option>
                       <option value="직업 - 편의점 알바생">직업 - 편의점 알바생 (대인 +1 · 주사위 2개 재굴림)</option>
+                      <option value="직업 - 서예가">직업 - 서예가 (정신력 회복 효율 +2 · 카운트다운(4) 아군 방어도 +2)</option>
+                      <option value="직업 - 개 조련사">직업 - 개 조련사 ('아이리시 울프하운드' 보유 · 카운트다운(4) 힘 +3)</option>
                     </optgroup>
                     <optgroup label="성격">
                       <option value="성격 - 순수">성격 - 순수 (민첩 +1 · 적 처치 시 스킬 재사용)</option>
@@ -633,6 +635,8 @@
                       <option value="장애 - 니코틴 중독">장애 - 니코틴 중독 (알코올 회복 +2 · 미흡입 시 주사위 -1)</option>
                       <option value="장애 - 외상성 하악골 결손">장애 - 외상성 하악골 결손 (고형물 불가 · 치명타 -5%)</option>
                       <option value="장애 - 아킬레스건 단축증">장애 - 아킬레스건 단축증 (민첩 판정 -1 · 첫 민첩 주사위 -1)</option>
+                      <option value="장애 - 카폐인 중독">장애 - 카폐인 중독 (카폐인 회복 +2 · 미섭취 시 주사위 -1)</option>
+                      <option value="장애 - 대인기피증">장애 - 대인기피증 (대인관계 관련 판정 보정치 -2)</option>
                     </optgroup>
                   </select>
                   <button id="btn-give-passive-preset" class="btn btn-sm btn-outline" type="button">프리셋 추가</button>
@@ -642,6 +646,15 @@
                     <input id="nicotine-craving-cb" type="checkbox" />
                     <span>니코틴 6시간 이상 미흡입 (모든 주사윗값 -1)</span>
                   </label>
+                </div>
+                <div id="caffeine-toggle-row" class="hidden">
+                  <label class="battle-pick-item">
+                    <input id="caffeine-craving-cb" type="checkbox" />
+                    <span>카폐인 6시간 이상 미섭취 (모든 주사윗값 -1)</span>
+                  </label>
+                </div>
+                <div id="hound-name-row" class="trait-add-row hidden">
+                  <input id="hound-name-input" type="text" placeholder="아이리시 울프하운드 이름 (예: 맥스)" maxlength="32" />
                 </div>
                 <div id="passive-add-form" class="trait-add-row hidden">
                   <input id="passive-name-input" type="text" placeholder="패시브 이름" maxlength="32" />
@@ -659,6 +672,10 @@
                       <option value="방어">방어 (스킬형 · 세트(힘) · 방어도 획득)</option>
                       <option value="예측">예측 (스킬형 · 세트(지능) · 방어도 획득)</option>
                       <option value="회피">회피 (스킬형 · 세트(민첩) · 방어도 획득)</option>
+                    </optgroup>
+                    <optgroup label="직업 스킬">
+                      <option value="직업 - 서예가">직업 - 서예가 (스킬형 · 카운트다운(4)(지능) · 모든 플레이어 방어도 +2)</option>
+                      <option value="직업 - 개 조련사">직업 - 개 조련사 (스킬형 · 카운트다운(4)(지능) · 울프하운드 힘 +3)</option>
                     </optgroup>
                   </select>
                   <button id="btn-give-skill-preset" class="btn btn-sm btn-outline" type="button">프리셋 추가</button>
