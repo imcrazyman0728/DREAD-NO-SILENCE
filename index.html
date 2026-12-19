@@ -399,7 +399,15 @@
                 </select>
                 <input id="battle-gm-dmg" type="number" value="3" min="1" max="999" aria-label="피해/수치" />
                 <button id="btn-gm-deal-dmg" class="btn btn-sm btn-danger" type="button">피해 적용</button>
-                <button id="btn-gm-counter" class="btn btn-sm btn-outline" type="button" title="대비 중인 대상 회피(D20)+반격(D6)">대비 판정/반격</button>
+                <button id="btn-gm-counter" class="btn btn-sm btn-outline" type="button" title="대비 중인 대상 회피(D20)">대비 판정/반격</button>
+                <select id="battle-gm-dice-stat" aria-label="지급 주사위 종류">
+                  <option value="str">힘</option>
+                  <option value="wis">지력</option>
+                  <option value="agi">민첩</option>
+                  <option value="any">주사위(무관)</option>
+                </select>
+                <input id="battle-gm-dice-val" type="number" value="6" min="1" max="20" aria-label="주사위 눈" title="지급할 주사위 눈" />
+                <button id="btn-gm-give-dice" class="btn btn-sm btn-outline" type="button">주사위 지급</button>
               </div>
             </div>
           </section>

@@ -82,6 +82,9 @@
   const battleGmDmg = document.getElementById("battle-gm-dmg");
   const btnGmDealDmg = document.getElementById("btn-gm-deal-dmg");
   const btnGmCounter = document.getElementById("btn-gm-counter");
+  const battleGmDiceStat = document.getElementById("battle-gm-dice-stat");
+  const battleGmDiceVal = document.getElementById("battle-gm-dice-val");
+  const btnGmGiveDice = document.getElementById("btn-gm-give-dice");
   const battleSetupModal = document.getElementById("battle-setup-modal");
   const btnCloseBattleModal = document.getElementById("btn-close-battle-modal");
   const battleSetupForm = document.getElementById("battle-setup-form");
@@ -5242,14 +5245,16 @@
           hostLogAndBroadcast(`💨 ${actorName}이(가) 전장에서 퇴각했습니다!`);
         } else if (effectType === "attack" && targetKey) {
           const dmg = skill.fixedPowerOnly ? power : usedDiceVal + power;
-          applyDamageToUnit(
+          const dealt = applyDamageToUnit(
             targetKey,
             dmg,
             actorKey,
             skill.damageType || "none",
             dmgOptions
           );
-          applyExtraStatusesToTarget(targetKey, skill);
+          if (dealt > 0) {
+            applyExtraStatusesToTarget(targetKey, skill);
+          }
         } else if (effectType === "skill" && power > 0) {
           sheet.shield = (Number(sheet.shield) || 0) + power;
           saveUnitSheet(actorKey, sheet);
@@ -5549,21 +5554,21 @@
               `🛡 [${skill.name}] ${actorName} 방어도 +${usedDiceVal} (현재 ${aSheet.shield})`
             );
           }
-          if (skill.returnDiceOnHit && consumedDiceObjs.length > 0) {
-            uState.dicePool = [...uState.dicePool, ...consumedDiceObjs];
-            hostLogAndBroadcast(
-              `↩ [${skill.name}] 적중 효과로 사용한 주사위(${consumedDiceObjs.map((d) => d.value).join(", ")})를 돌려받았습니다!`
-            );
-          }
-          if (skill.refundOneOnHit && consumedDiceObjs.length > 0) {
-            const best = consumedDiceObjs.reduce((a, b) =>
-              b.value > a.value ? b : a
-            );
-            uState.dicePool = [...uState.dicePool, best];
-            hostLogAndBroadcast(
-              `↩ [${skill.name}] 효과로 주사위(${best.value}) 1개를 돌려받았습니다!`
-            );
-          }
+        }
+        if (skill.returnDiceOnHit && consumedDiceObjs.length > 0) {
+          uState.dicePool = [...uState.dicePool, ...consumedDiceObjs];
+          hostLogAndBroadcast(
+            `↩ [${skill.name}] 적중 효과로 사용한 주사위(${consumedDiceObjs.map((d) => d.value).join(", ")})를 돌려받았습니다!`
+          );
+        }
+        if (skill.refundOneOnHit && consumedDiceObjs.length > 0) {
+          const best = consumedDiceObjs.reduce((a, b) =>
+            b.value > a.value ? b : a
+          );
+          uState.dicePool = [...uState.dicePool, best];
+          hostLogAndBroadcast(
+            `↩ [${skill.name}] 효과로 주사위(${best.value}) 1개를 돌려받았습니다!`
+          );
         }
         // [총기] 사용 횟수(탄약) 소비 및 0발 시 재장전 전환
         if (
@@ -5836,46 +5841,7 @@
       ? `차례: ${getUnitDisplayName(activeKey)}`
       : "차례: 없음";
 
-    // Render active unit's dice pool
     const uState = state.battle.unitStates?.[activeKey] || { dicePool: [] };
-    battleDicePool.innerHTML = "";
-    if (!uState.dicePool || uState.dicePool.length === 0) {
-      battleDicePool.innerHTML = `<span class="muted">남은 주사위 없음</span>`;
-      state.selectedBattleDiceId = null;
-      state.selectedBattleDiceIds = [];
-    } else {
-      const validIds = new Set(uState.dicePool.map((d) => d.id));
-      state.selectedBattleDiceIds = (state.selectedBattleDiceIds || []).filter(
-        (id) => validIds.has(id)
-      );
-      if (state.selectedBattleDiceIds.length === 0) {
-        state.selectedBattleDiceIds = [uState.dicePool[0].id];
-      }
-      state.selectedBattleDiceId = state.selectedBattleDiceIds[0] || null;
-      const statNames = { str: "힘", wis: "지력", agi: "민첩", any: "주사위" };
-      uState.dicePool.forEach((d) => {
-        const isSel = state.selectedBattleDiceIds.includes(d.id);
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = `dice-chip stat-${d.stat}${
-          isSel ? " is-selected" : ""
-        }`;
-        chip.textContent = `${statNames[d.stat] || "주사위"} ${d.value}`;
-        chip.addEventListener("click", () => {
-          const cur = state.selectedBattleDiceIds || [];
-          if (cur.includes(d.id)) {
-            state.selectedBattleDiceIds =
-              cur.length > 1 ? cur.filter((id) => id !== d.id) : cur;
-          } else {
-            state.selectedBattleDiceIds = [...cur.slice(-1), d.id];
-          }
-          state.selectedBattleDiceId = state.selectedBattleDiceIds[0] || null;
-          renderBattleArena();
-        });
-        battleDicePool.appendChild(chip);
-      });
-    }
-
     const isMyTurn = activeKey === `player:${state.myName}`;
     const canAct = state.isHost || (!isForced && isMyTurn);
     battleTurnControls.classList.toggle("hidden", !canAct);
@@ -5900,6 +5866,7 @@
     }
 
     if (state.isHost && battleGmTarget) {
+      const prevGmTarget = battleGmTarget.value;
       battleGmTarget.innerHTML = "";
       [...(state.battle.enemies || []), ...(state.battle.allies || [])].forEach((k) => {
         const opt = document.createElement("option");
@@ -5907,10 +5874,19 @@
         opt.textContent = getUnitDisplayName(k);
         battleGmTarget.appendChild(opt);
       });
+      if (
+        prevGmTarget &&
+        Array.from(battleGmTarget.options).some((o) => o.value === prevGmTarget)
+      ) {
+        battleGmTarget.value = prevGmTarget;
+      }
     }
 
     // Populate skill & target selectors for active unit
     const skills = getEffectiveSkills(activeSheet);
+    const prevSkillVal =
+      state.lastBattleSkillActor === activeKey ? battleSkillSelect.value : "";
+    state.lastBattleSkillActor = activeKey;
     battleSkillSelect.innerHTML = "";
     if (skills.length === 0) {
       const opt = document.createElement("option");
@@ -5932,14 +5908,84 @@
         const opt = document.createElement("option");
         opt.value = String(idx);
         opt.disabled = used;
+        const cdLabel =
+          sk.useType === "countdown"
+            ? ` [CD ${sk.countdownCur ?? sk.countdownMax ?? 8}/${sk.countdownMax ?? 8}]`
+            : "";
         opt.textContent = blockedBySan
           ? `${sk.name} (${sb.title} 사용불가)`
           : used
           ? `${sk.name} (사용됨)`
           : maxUses > 1
-          ? `${sk.name} (${maxUses - curUses}/${maxUses}회)`
-          : sk.name;
+          ? `${sk.name}${cdLabel} (${maxUses - curUses}/${maxUses}회)`
+          : `${sk.name}${cdLabel}`;
         battleSkillSelect.appendChild(opt);
+      });
+      if (
+        prevSkillVal !== "" &&
+        Array.from(battleSkillSelect.options).some(
+          (o) => o.value === prevSkillVal && !o.disabled
+        )
+      ) {
+        battleSkillSelect.value = prevSkillVal;
+      } else {
+        const firstEnabled = Array.from(battleSkillSelect.options).find(
+          (o) => !o.disabled
+        );
+        if (firstEnabled) battleSkillSelect.value = firstEnabled.value;
+      }
+    }
+
+    const selSkillIdx = Number(battleSkillSelect.value);
+    const selSkillObj = Number.isInteger(selSkillIdx) ? skills[selSkillIdx] : null;
+    const maxSelectableDice =
+      selSkillObj &&
+      (Number(selSkillObj.diceCount) >= 2 ||
+        selSkillObj.passiveEffect === "clerk_reroll_2")
+        ? Math.max(2, Number(selSkillObj.diceCount) || 2)
+        : 1;
+
+    // Render active unit's dice pool
+    battleDicePool.innerHTML = "";
+    if (!uState.dicePool || uState.dicePool.length === 0) {
+      battleDicePool.innerHTML = `<span class="muted">남은 주사위 없음</span>`;
+      state.selectedBattleDiceId = null;
+      state.selectedBattleDiceIds = [];
+    } else {
+      const validIds = new Set(uState.dicePool.map((d) => d.id));
+      state.selectedBattleDiceIds = (state.selectedBattleDiceIds || [])
+        .filter((id) => validIds.has(id))
+        .slice(-maxSelectableDice);
+      if (state.selectedBattleDiceIds.length === 0) {
+        state.selectedBattleDiceIds = [uState.dicePool[0].id];
+      }
+      state.selectedBattleDiceId = state.selectedBattleDiceIds[0] || null;
+      const statNames = { str: "힘", wis: "지력", agi: "민첩", any: "주사위" };
+      uState.dicePool.forEach((d) => {
+        const isSel = state.selectedBattleDiceIds.includes(d.id);
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = `dice-chip stat-${d.stat}${
+          isSel ? " is-selected" : ""
+        }`;
+        chip.textContent = `${statNames[d.stat] || "주사위"} ${d.value}`;
+        chip.addEventListener("click", () => {
+          const cur = state.selectedBattleDiceIds || [];
+          if (maxSelectableDice <= 1) {
+            state.selectedBattleDiceIds = [d.id];
+          } else if (cur.includes(d.id)) {
+            state.selectedBattleDiceIds =
+              cur.length > 1 ? cur.filter((id) => id !== d.id) : cur;
+          } else {
+            state.selectedBattleDiceIds = [
+              ...cur.slice(-(maxSelectableDice - 1)),
+              d.id,
+            ];
+          }
+          state.selectedBattleDiceId = state.selectedBattleDiceIds[0] || null;
+          renderBattleArena();
+        });
+        battleDicePool.appendChild(chip);
       });
     }
 
@@ -5961,7 +6007,9 @@
       });
     }
 
-    battleSkillSelect.onchange = updateBattleTargetOptions;
+    battleSkillSelect.onchange = () => {
+      renderBattleArena();
+    };
     updateBattleTargetOptions();
   }
 
@@ -6097,6 +6145,33 @@
     syncBattleStateToAll();
   });
 
+  btnGmGiveDice.addEventListener("click", () => {
+    if (!state.isHost || !state.battle.active) return;
+    const targetKey = battleGmTarget.value;
+    if (!targetKey) return;
+    const stat = battleGmDiceStat.value || "any";
+    const val = Math.max(1, Math.min(20, Number(battleGmDiceVal.value) || 6));
+    const uState = state.battle.unitStates[targetKey] || {
+      dicePool: [],
+      usedSkills: [],
+      skillUseCounts: {},
+    };
+    uState.dicePool = [
+      ...(uState.dicePool || []),
+      {
+        id: `d-gm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        stat,
+        value: val,
+      },
+    ];
+    state.battle.unitStates[targetKey] = uState;
+    const statNames = { str: "힘", wis: "지력", agi: "민첩", any: "주사위" };
+    hostLogAndBroadcast(
+      `🎲 [GM 지급] ${getUnitDisplayName(targetKey)}에게 ${statNames[stat] || "주사위"} ${val} 주사위 1개를 지급했습니다.`
+    );
+    syncBattleStateToAll();
+  });
+
   btnGmDealDmg.addEventListener("click", () => {
     if (!state.isHost) return;
     const targetKey = battleGmTarget.value;
@@ -6118,6 +6193,33 @@
     state.battle.unitStates[targetKey] = uState;
     hostLogAndBroadcast(
       `⚡ ${getUnitDisplayName(targetKey)} 대비 회피 판정 d20 = ${evadeRoll} (보유 주사위로 반격 가능)`
+    );
+    syncBattleStateToAll();
+  });
+
+  btnGmGiveDice.addEventListener("click", () => {
+    if (!state.isHost || !state.battle.active) return;
+    const targetKey = battleGmTarget.value;
+    if (!targetKey) return;
+    const stat = battleGmDiceStat.value || "any";
+    const val = Math.max(1, Math.min(20, Number(battleGmDiceVal.value) || 6));
+    const uState = state.battle.unitStates[targetKey] || {
+      dicePool: [],
+      usedSkills: [],
+      skillUseCounts: {},
+    };
+    uState.dicePool = [
+      ...(uState.dicePool || []),
+      {
+        id: `d-gm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        stat,
+        value: val,
+      },
+    ];
+    state.battle.unitStates[targetKey] = uState;
+    const statNames = { str: "힘", wis: "지력", agi: "민첩", any: "주사위" };
+    hostLogAndBroadcast(
+      `🎲 [GM 지급] ${getUnitDisplayName(targetKey)}에게 ${statNames[stat] || "주사위"} ${val} 주사위 1개를 지급했습니다.`
     );
     syncBattleStateToAll();
   });
