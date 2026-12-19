@@ -4449,21 +4449,11 @@
       state.battle.turnOrder = aliveAllies;
 
       aliveAllies.forEach((key) => {
-        const pool = rollD6PoolForAlly(key);
-        const aSheet = getUnitSheet(key);
-        const sanBreak = getSanityBreakState(aSheet);
-        if (sanBreak?.title === "현실자각" && pool.length > 0) {
-          const rmIdx = Math.floor(Math.random() * pool.length);
-          const [lost] = pool.splice(rmIdx, 1);
-          hostLogAndBroadcast(
-            `💔 [광기 - 현실자각] ${getUnitDisplayName(key)} 턴 시작 시 무작위 주사위 1개(${lost.value}) 파괴!`
-          );
-        }
         const prev = state.battle.unitStates[key] || {};
         const madnessDouble = Boolean(prev.madnessDoubleWeaponNextTurn);
         state.battle.unitStates[key] = {
           ...prev,
-          dicePool: pool,
+          dicePool: Array.isArray(prev.dicePool) ? prev.dicePool : [],
           usedSkills: [],
           skillUseCounts: {},
           guarding: false,
@@ -4476,29 +4466,22 @@
             `🔥 [광기 - 일상] ${getUnitDisplayName(key)} 피격 효과로 이번 턴 무기를 2회 사용 가능합니다!`
           );
         }
-        const summary = pool.length > 0
-          ? pool.map((d) => `${({ str: "힘", wis: "지력", agi: "민첩" })[d.stat]} ${d.value}`).join(", ")
-          : "주사위 없음";
-        hostLogAndBroadcast(`[라운드 ${state.battle.round}] ${getUnitDisplayName(key)} 턴 주사위: ${summary}`);
       });
     } else {
       const aliveEnemies = state.battle.enemies.filter((k) => !isUnitIncapacitated(k));
       state.battle.turnOrder = aliveEnemies;
       aliveEnemies.forEach((key) => {
-        const pool = rollD6PoolForEnemy(key);
         const prevState = state.battle.unitStates[key] || {};
         const nextTurns = (prevState.turnsElapsed || 0) + 1;
         state.battle.unitStates[key] = {
           ...prevState,
-          dicePool: pool,
+          dicePool: Array.isArray(prevState.dicePool) ? prevState.dicePool : [],
           usedSkills: [],
           skillUseCounts: {},
           guarding: false,
           actionsUsed: 0,
           turnsElapsed: nextTurns,
         };
-        const summary = pool.map((d) => d.value).join(", ");
-        hostLogAndBroadcast(`[적 턴] ${getUnitDisplayName(key)} 행동력(${pool.length}) 주사위: ${summary}`);
 
         // [턴 시작] 적 패시브 처리 (예: 걷는 머리 '재빠름' 2턴 경과 퇴각)
         const eSheet = { ...getUnitSheet(key) };
@@ -4564,6 +4547,17 @@
       syncMapToAll();
     }
 
+    // [광기 - 현실자각] 턴 시작 시 무작위 주사위 1개 파괴
+    const uStateForSan = state.battle.unitStates?.[key];
+    const sanBreak = getSanityBreakState(sheet);
+    if (sanBreak?.title === "현실자각" && uStateForSan?.dicePool?.length > 0) {
+      const rmIdx = Math.floor(Math.random() * uStateForSan.dicePool.length);
+      const [lost] = uStateForSan.dicePool.splice(rmIdx, 1);
+      hostLogAndBroadcast(
+        `💔 [광기 - 현실자각] ${getUnitDisplayName(key)} 턴 시작 시 무작위 주사위 1개(${lost.value}) 파괴!`
+      );
+    }
+
     // P.C.Z 기생체 전용 효과: 매 턴 체력 3 회복
     if (
       field === "pcz" &&
@@ -4611,13 +4605,34 @@
         ? pool.map((d) => `${statNames[d.stat] || "주사위"} ${d.value}`).join(", ")
         : "주사위 없음";
     hostLogAndBroadcast(`🔄 [${getUnitDisplayName(key)}] 턴 종료 주사위 보충: ${summary}`);
+
+    if (pool.length > 0) {
+      const bSheet = getUnitSheet(key);
+      const bleedVal = getStatusValue(bSheet, "출혈");
+      if (bleedVal > 0) {
+        applyStatusTickDamage(key, bleedVal, "출혈");
+        const updated = { ...getUnitSheet(key) };
+        const nextBleed = Math.floor(bleedVal / 2);
+        setStatusValue(updated, "출혈", nextBleed, true);
+        saveUnitSheet(key, updated);
+        hostLogAndBroadcast(
+          `🩸 ${getUnitDisplayName(key)} 스탯 주사위 굴림 → [출혈] 수치 절반 감소 (${bleedVal} → ${nextBleed})`
+        );
+      }
+    }
   }
 
   function advanceBattleTurn() {
     if (!state.isHost || !state.battle.active) return;
     const finishedKey = state.battle.turnOrder?.[state.battle.turnIndex];
     if (finishedKey) {
-      replenishDiceForUnit(finishedKey);
+      if (state.battle.unitStates?.[finishedKey]?.guarding) {
+        hostLogAndBroadcast(
+          `🛡 [${getUnitDisplayName(finishedKey)}] 대비 선택으로 턴 종료 주사위 보충을 건너뜁니다.`
+        );
+      } else {
+        replenishDiceForUnit(finishedKey);
+      }
     }
 
     let nextIdx = state.battle.turnIndex + 1;
@@ -4793,61 +4808,65 @@
       );
     }
 
-    // 무기 속성 누적 및 상태이상 부여 (참격→절단, 관통→꿰뚫림, 타격→박살, 화염→발화)
+    // 무기 속성 누적 및 상태이상 부여 (방어도에 의해 완전히 차단(rem <= 0)되면 부여하지 않음)
     let triggeredSever = false;
-    if (damageType === "slash") {
-      sheet.slashAcc = (Number(sheet.slashAcc) || 0) + dmg;
-      while (sheet.slashAcc >= 20) {
-        sheet.slashAcc -= 20;
-        addStatusValue(sheet, "절단", 1, false);
-        triggeredSever = true;
-        hostLogAndBroadcast(`🩸 ${name} 참격 누적 20 달성 → [절단] 부여!`);
+    if (rem > 0) {
+      if (damageType === "slash") {
+        sheet.slashAcc = (Number(sheet.slashAcc) || 0) + dmg;
+        while (sheet.slashAcc >= 20) {
+          sheet.slashAcc -= 20;
+          addStatusValue(sheet, "절단", 1, false);
+          triggeredSever = true;
+          hostLogAndBroadcast(`🩸 ${name} 참격 누적 20 달성 → [절단] 부여!`);
+        }
+      } else if (damageType === "pierce") {
+        sheet.pierceAcc = (Number(sheet.pierceAcc) || 0) + dmg;
+        while (sheet.pierceAcc >= 20) {
+          sheet.pierceAcc -= 20;
+          addStatusValue(sheet, "꿰뚫림", 1, false);
+          hostLogAndBroadcast(`🩸 ${name} 관통 누적 20 달성 → [꿰뚫림] 부여!`);
+        }
+      } else if (damageType === "blunt") {
+        sheet.bluntAcc = (Number(sheet.bluntAcc) || 0) + dmg;
+        while (sheet.bluntAcc >= 20) {
+          sheet.bluntAcc -= 20;
+          addStatusValue(sheet, "박살", 1, false);
+          hostLogAndBroadcast(`💥 ${name} 타격 누적 20 달성 → [박살] 부여!`);
+        }
+      } else if (damageType === "fire") {
+        if (field === "rain") {
+          hostLogAndBroadcast(`🌧 [비] ${name}은(는) 발화 상태에 면역입니다!`);
+        } else {
+          const mult = field === "bush" ? 2 : 1;
+          const burnGain = Math.max(1, dmg) * mult;
+          addStatusValue(sheet, "발화", burnGain, true);
+          hostLogAndBroadcast(
+            `🔥 ${name}에게 [발화 ${burnGain}] 부여!${
+              mult === 2 ? " (수풀 2배 적용!)" : ""
+            } (누적 ${getStatusValue(sheet, "발화")})`
+          );
+        }
       }
-    } else if (damageType === "pierce") {
-      sheet.pierceAcc = (Number(sheet.pierceAcc) || 0) + dmg;
-      while (sheet.pierceAcc >= 20) {
-        sheet.pierceAcc -= 20;
-        addStatusValue(sheet, "꿰뚫림", 1, false);
-        hostLogAndBroadcast(`🩸 ${name} 관통 누적 20 달성 → [꿰뚫림] 부여!`);
-      }
-    } else if (damageType === "blunt") {
-      sheet.bluntAcc = (Number(sheet.bluntAcc) || 0) + dmg;
-      while (sheet.bluntAcc >= 20) {
-        sheet.bluntAcc -= 20;
-        addStatusValue(sheet, "박살", 1, false);
-        hostLogAndBroadcast(`💥 ${name} 타격 누적 20 달성 → [박살] 부여!`);
-      }
-    } else if (damageType === "fire") {
-      if (field === "rain") {
-        hostLogAndBroadcast(`🌧 [비] ${name}은(는) 발화 상태에 면역입니다!`);
-      } else {
-        const mult = field === "bush" ? 2 : 1;
-        const burnGain = Math.max(1, dmg) * mult;
-        addStatusValue(sheet, "발화", burnGain, true);
+
+      // P.C.Z 기생체 전용 '적응': [피격시] 받은 피해만큼 '적응' 수치 획득
+      if (field === "pcz" && isParasiteUnit(targetKey, sheet) && sheet.hp > 0) {
+        addStatusValue(sheet, "적응", dmg, true);
         hostLogAndBroadcast(
-          `🔥 ${name}에게 [발화 ${burnGain}] 부여!${
-            mult === 2 ? " (수풀 2배 적용!)" : ""
-          } (누적 ${getStatusValue(sheet, "발화")})`
+          `🧬 [P.C.Z 적응] ${name} 피격으로 [적응 +${dmg}] 획득! (현재 ${getStatusValue(sheet, "적응")})`
         );
       }
-    }
 
-    // P.C.Z 기생체 전용 '적응': [피격시] 받은 피해만큼 '적응' 수치 획득
-    if (field === "pcz" && isParasiteUnit(targetKey, sheet) && sheet.hp > 0) {
-      addStatusValue(sheet, "적응", dmg, true);
-      hostLogAndBroadcast(
-        `🧬 [P.C.Z 적응] ${name} 피격으로 [적응 +${dmg}] 획득! (현재 ${getStatusValue(sheet, "적응")})`
-      );
-    }
-
-    if (options.severOn10Plus && dmg >= 10) {
-      addStatusValue(sheet, "절단", 1, false);
-      triggeredSever = true;
-      hostLogAndBroadcast(`🪓 10 이상 피해 적중 → ${name} 부위 [절단] 부여!`);
-    }
-    if (options.bluntSmashOn10Plus && dmg >= 10) {
-      addStatusValue(sheet, "박살", 1, false);
-      hostLogAndBroadcast(`🔨 10 이상 피해 적중 → ${name} 부위 [박살] 부여!`);
+      if (options.severOn10Plus && dmg >= 10) {
+        addStatusValue(sheet, "절단", 1, false);
+        triggeredSever = true;
+        hostLogAndBroadcast(`🪓 10 이상 피해 적중 → ${name} 부위 [절단] 부여!`);
+      }
+      if (options.bluntSmashOn10Plus && dmg >= 10) {
+        addStatusValue(sheet, "박살", 1, false);
+        hostLogAndBroadcast(`🔨 10 이상 피해 적중 → ${name} 부위 [박살] 부여!`);
+      }
+    } else if (dmg > 0) {
+      hostLogAndBroadcast(`🛡 ${name}의 방어도가 공격을 완전히 차단해 상태이상이 부여되지 않았습니다!`);
     }
 
     // [도끼] 특성: 대상의 부위를 절단시킬 때마다 추가 물리 피해 3
@@ -4958,7 +4977,7 @@
     syncRosterToAll();
     syncMapToAll();
     syncBattleStateToAll();
-    return dmg;
+    return rem;
   }
 
   function awardExpAndCheckLevelUp(slot, gainedExp) {
@@ -5443,6 +5462,36 @@
           );
         }
       } else if (effectType === "attack" && targetKey && totalPower > 0) {
+        const tState = state.battle.unitStates?.[targetKey];
+        if (tState?.guarding) {
+          const evadeRoll = rollDiceWithRig(20);
+          tState.guarding = false;
+          state.battle.unitStates[targetKey] = tState;
+
+          // 적(공격자)의 스킬 사용 횟수/행동력/소모 주사위 복구
+          if (!isCounter) {
+            uState.skillUseCounts[skillIndex] = Math.max(
+              0,
+              (uState.skillUseCounts[skillIndex] || 1) - 1
+            );
+            if (uState.skillUseCounts[skillIndex] < maxUses) {
+              uState.usedSkills = uState.usedSkills.filter((i) => i !== skillIndex);
+            }
+          }
+          if (actorKey.startsWith("enemy:")) {
+            uState.actionsUsed = Math.max(0, (uState.actionsUsed || 1) - 1);
+          }
+          if (consumedDiceObjs.length > 0) {
+            uState.dicePool = [...(uState.dicePool || []), ...consumedDiceObjs];
+          }
+          state.battle.unitStates[actorKey] = uState;
+
+          hostLogAndBroadcast(
+            `⚡ [대비 발동] ${getUnitDisplayName(targetKey)} 회피 판정 d20 = ${evadeRoll} (보유 주사위로 반격 가능) → ${actorName}의 [${skill.name}] 공격이 취소되었습니다. (스킬 사용 횟수 미차감)`
+          );
+          syncBattleStateToAll();
+          return;
+        }
         const hasPolice = (sheet.passives || []).some(
           (p) => p.name === "직업 - 경찰"
         );
@@ -5552,20 +5601,6 @@
     }
 
     state.battle.unitStates[actorKey] = uState;
-
-    // 출혈 상태이상: 스킬 사용 시마다 수치만큼 피해 + 수치 절반 감소(소숫점 버림)
-    const afterSheet = getUnitSheet(actorKey);
-    const bleedVal = getStatusValue(afterSheet, "출혈");
-    if (bleedVal > 0) {
-      applyStatusTickDamage(actorKey, bleedVal, "출혈");
-      const updated = { ...getUnitSheet(actorKey) };
-      const nextBleed = Math.floor(bleedVal / 2);
-      setStatusValue(updated, "출혈", nextBleed, true);
-      saveUnitSheet(actorKey, updated);
-      hostLogAndBroadcast(
-        `🩸 ${actorName}의 [출혈] 수치가 절반으로 감소했습니다. (${bleedVal} → ${nextBleed})`
-      );
-    }
 
     syncRosterToAll();
     syncMapToAll();
@@ -5952,6 +5987,17 @@
         hostLogAndBroadcast(`🛡 ${getUnitDisplayName(activeKey)}이(가) 대비 태세에 들어갑니다.`);
         advanceBattleTurn();
       } else if (payload.action === "flee") {
+        if (activeKey.startsWith("enemy:")) {
+          state.battle.unitStates[activeKey] = {
+            ...(state.battle.unitStates[activeKey] || {}),
+            retreated: true,
+          };
+          hostLogAndBroadcast(
+            `💨 [적 도주] ${getUnitDisplayName(activeKey)}이(가) 전장에서 도주했습니다!`
+          );
+          advanceBattleTurn();
+          return;
+        }
         if (state.battle.noEscape) return;
         const roll = rollDiceWithRig(20);
         const agi = Number(getUnitSheet(activeKey).agi) || 0;
@@ -6064,23 +6110,14 @@
     const targetKey = battleGmTarget.value;
     if (!targetKey) return;
     const evadeRoll = rollDiceWithRig(20);
-    const counterD6 = Math.floor(Math.random() * 6) + 1;
     const uState = state.battle.unitStates[targetKey] || {
       dicePool: [],
       usedSkills: [],
     };
-    uState.dicePool = [
-      ...(uState.dicePool || []),
-      {
-        id: `d-ctr-${Date.now()}`,
-        stat: "any",
-        value: counterD6,
-      },
-    ];
     uState.guarding = false;
     state.battle.unitStates[targetKey] = uState;
     hostLogAndBroadcast(
-      `⚡ ${getUnitDisplayName(targetKey)} 대비 회피 판정 d20 = ${evadeRoll} / 반격용 D6 = ${counterD6} 획득!`
+      `⚡ ${getUnitDisplayName(targetKey)} 대비 회피 판정 d20 = ${evadeRoll} (보유 주사위로 반격 가능)`
     );
     syncBattleStateToAll();
   });
@@ -6297,6 +6334,41 @@
           `🛡 [준비] ${getUnitDisplayName(enemyKey)}: D6(${d6}) → 즉시 '몸 말기' 발동! (방어도 +${d6})`
         );
       }
+    });
+
+    // 전투 시작 시 플레이어·적 모두 스텟 5당(적은 행동력만큼) 초기 D6 주사위 굴림
+    const statNamesInit = { str: "힘", wis: "지력", agi: "민첩", any: "주사위" };
+    state.battle.allies.forEach((key) => {
+      const pool = rollD6PoolForAlly(key);
+      const prev = state.battle.unitStates[key] || {};
+      state.battle.unitStates[key] = {
+        ...prev,
+        dicePool: pool,
+        usedSkills: [],
+        skillUseCounts: {},
+        guarding: false,
+        actionsUsed: 0,
+      };
+      const summary =
+        pool.length > 0
+          ? pool.map((d) => `${statNamesInit[d.stat] || "주사위"} ${d.value}`).join(", ")
+          : "주사위 없음";
+      hostLogAndBroadcast(`[전투 시작] ${getUnitDisplayName(key)} 초기 주사위: ${summary}`);
+    });
+    state.battle.enemies.forEach((key) => {
+      const pool = rollD6PoolForEnemy(key);
+      const prev = state.battle.unitStates[key] || {};
+      state.battle.unitStates[key] = {
+        ...prev,
+        dicePool: pool,
+        usedSkills: [],
+        skillUseCounts: {},
+        guarding: false,
+        actionsUsed: 0,
+      };
+      const summary =
+        pool.length > 0 ? pool.map((d) => d.value).join(", ") : "주사위 없음";
+      hostLogAndBroadcast(`[전투 시작] ${getUnitDisplayName(key)} 행동력(${pool.length}) 초기 주사위: ${summary}`);
     });
 
     startBattlePhase(firstPhase);
