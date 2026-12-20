@@ -161,6 +161,19 @@
             <strong id="display-my-role">---</strong>
           </div>
 
+          <!-- BGM 볼륨 & 상태 (전체 사용자 공용) -->
+          <div id="global-bgm-bar" class="gm-section">
+            <div class="label-row">
+              <label for="bgm-volume-slider">BGM 볼륨</label>
+              <span id="bgm-volume-val" class="hint">75%</span>
+            </div>
+            <div class="npc-add-row" style="align-items:center;">
+              <input id="bgm-volume-slider" type="range" min="0" max="100" value="75" style="flex:1;" aria-label="BGM 볼륨 조절" />
+              <button id="btn-global-bgm-mute" class="btn btn-sm btn-ghost" type="button">음소거</button>
+            </div>
+            <span id="global-bgm-status" class="pill hidden" style="margin-top:4px;display:inline-block;">BGM 대기</span>
+          </div>
+
           <!-- GM 전용 컨트롤 (호스트에게만 표시) -->
           <div id="gm-controls" class="gm-controls hidden">
             <div class="divider"></div>
@@ -197,6 +210,19 @@
                 <span class="hint">챕터 유지</span>
               </div>
               <input id="colony-danger-input" type="number" min="0" value="0" />
+            </div>
+
+            <div class="gm-section">
+              <label for="gm-bgm-url">비전투 BGM 재생 (유튜브)</label>
+              <input id="gm-bgm-url" type="text" placeholder="유튜브 링크 또는 영상 ID" autocomplete="off" />
+              <div class="npc-add-row" style="margin-top:4px;">
+                <input id="gm-bgm-start" type="text" placeholder="시작 (예: 0:30)" autocomplete="off" />
+                <input id="gm-bgm-end" type="text" placeholder="종료 (예: 1:45)" autocomplete="off" />
+              </div>
+              <div class="session-backup-row" style="margin-top:4px;">
+                <button id="btn-gm-bgm-play" class="btn btn-sm btn-outline" type="button">BGM 재생</button>
+                <button id="btn-gm-bgm-stop" class="btn btn-sm btn-ghost" type="button">BGM 정지</button>
+              </div>
             </div>
 
             <div class="gm-section">
@@ -731,6 +757,12 @@
                       <option value="쇠 파이프">쇠 파이프 [긴 둔기] (세트 힘)</option>
                       <option value="목제/철제 베트">목제/철제 베트 [긴 둔기] (세트 힘×2 · 10+ 피해 시 박살)</option>
                       <option value="네일베트">네일베트 [긴 둔기] (카운트다운 8 힘 · 12 피해 · 출혈 2·박살)</option>
+                    </optgroup>
+                    <optgroup label="[짧은 둔기] (타격 · 공격 후 주사위 반환)">
+                      <option value="조약돌">조약돌 [짧은 둔기] (세트 3이하 힘)</option>
+                      <option value="프라이팬">프라이팬 [짧은 둔기] (세트 힘)</option>
+                      <option value="망치">망치 [짧은 둔기] (세트 힘 · 5+ 피해 시 적 주사위 1개 파괴)</option>
+                      <option value="너클">너클 [짧은 둔기] (카운트다운 3 힘 · 6 피해 · 투입 주사위 모두 반환)</option>
                     </optgroup>
                     <optgroup label="[단검] (관통 · 은신 시 확정 치명타)">
                       <option value="스크류 드라이버/식칼">스크류 드라이버/식칼 [단검] (세트 3이하 민첩)</option>

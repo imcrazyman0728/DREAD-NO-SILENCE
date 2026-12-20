@@ -54,6 +54,15 @@
   const mapCard = document.getElementById("map-card");
   const battleCard = document.getElementById("battle-card");
   const battleBgmStatus = document.getElementById("battle-bgm-status");
+  const bgmVolumeSlider = document.getElementById("bgm-volume-slider");
+  const bgmVolumeVal = document.getElementById("bgm-volume-val");
+  const btnGlobalBgmMute = document.getElementById("btn-global-bgm-mute");
+  const globalBgmStatus = document.getElementById("global-bgm-status");
+  const gmBgmUrl = document.getElementById("gm-bgm-url");
+  const gmBgmStart = document.getElementById("gm-bgm-start");
+  const gmBgmEnd = document.getElementById("gm-bgm-end");
+  const btnGmBgmPlay = document.getElementById("btn-gm-bgm-play");
+  const btnGmBgmStop = document.getElementById("btn-gm-bgm-stop");
   const battleFieldPill = document.getElementById("battle-field-pill");
   const colonyDangerPill = document.getElementById("colony-danger-pill");
   const battleRoundPill = document.getElementById("battle-round-pill");
@@ -288,6 +297,8 @@
     slowModeSeconds: 0,
     lastPlayerActionAt: 0,
     colonyCoreDanger: 0,
+    bgmVolume: 75,
+    ambientBgm: null,
     battle: {
       active: false,
       round: 1,
@@ -445,6 +456,69 @@
       critMultiplier: 3,
       applyStatusesOnHit: ["출혈 2", "박살"],
       desc: "[긴 둔기/타격/치명타×3] 카운트다운(8): 물리 피해 12, 출혈 2·박살 부여.",
+    },
+    조약돌: {
+      name: "조약돌 [짧은 둔기]",
+      grantType: "skill",
+      weaponTag: "short_blunt",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str",
+      diceCount: 1,
+      maxDiceValue: 3,
+      returnDiceOnHit: true,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "blunt",
+      desc: "[짧은 둔기/타격] (무기 부적합) 3 이하 힘 주사위 값만큼 물리 피해. 공격 후 사용한 주사위 반환.",
+    },
+    프라이팬: {
+      name: "프라이팬 [짧은 둔기]",
+      grantType: "skill",
+      weaponTag: "short_blunt",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str",
+      diceCount: 1,
+      returnDiceOnHit: true,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "blunt",
+      desc: "[짧은 둔기/타격] 세트된 힘 주사위 값만큼 물리 피해. 공격 후 사용한 주사위 반환.",
+    },
+    망치: {
+      name: "망치 [짧은 둔기]",
+      grantType: "skill",
+      weaponTag: "short_blunt",
+      effectType: "attack",
+      useType: "set",
+      diceStat: "str",
+      diceCount: 1,
+      returnDiceOnHit: true,
+      destroyEnemyDieOn5Plus: true,
+      countdownMax: 0,
+      countdownCur: 0,
+      power: 0,
+      damageType: "blunt",
+      desc: "[짧은 둔기/타격] 세트된 힘 주사위 값만큼 피해. 공격 후 주사위 반환. [적중시] 5+ 피해 시 적 주사위 1개 파괴.",
+    },
+    너클: {
+      name: "너클 [짧은 둔기]",
+      grantType: "skill",
+      weaponTag: "short_blunt",
+      effectType: "attack",
+      useType: "countdown",
+      diceStat: "str",
+      diceCount: 1,
+      countdownMax: 3,
+      countdownCur: 3,
+      power: 6,
+      fixedPowerOnly: true,
+      returnAllCountdownDice: true,
+      damageType: "blunt",
+      desc: "[짧은 둔기/타격] 카운트다운(3): 물리 피해 6. 수치 차감에 사용된 모든 주사위 반환.",
     },
     "스크류 드라이버/식칼": {
       name: "스크류 드라이버/식칼 [단검]",
@@ -3695,6 +3769,7 @@
           mapState: state.mapState,
           slowModeSeconds: state.slowModeSeconds,
           battle: state.battle,
+          ambientBgm: state.ambientBgm,
         });
 
         syncRosterToAll();
@@ -3933,12 +4008,15 @@
           if (Array.isArray(data.npcs)) state.npcs = data.npcs;
           if (data.mapState) state.mapState = data.mapState;
           if (data.battle) state.battle = data.battle;
+          if (data.ambientBgm) state.ambientBgm = data.ambientBgm;
           state.slowModeSeconds = Number(data.slowModeSeconds) || 0;
           setBadge("online", "접속됨");
           enterRoomView();
           renderRoster();
           if (state.battle.active && state.battle.bgm?.videoId) {
             startBattleBgm(state.battle.bgm);
+          } else if (state.ambientBgm?.videoId) {
+            startBattleBgm(state.ambientBgm);
           }
           appendLog({
             kind: "system",
@@ -4031,16 +4109,28 @@
           }
         } else if (data.type === "battle-end") {
           // 전투 종료 시 잔여 방어도·힘 버프 초기화
-    [...(state.battle.allies || []), ...(state.battle.enemies || [])].forEach((unitKey) => {
-      const uSheet = getUnitSheet(unitKey);
-      if (Number(uSheet.shield) > 0 || Number(uSheet.powerBuff) > 0) {
-        saveUnitSheet(unitKey, { ...uSheet, shield: 0, powerBuff: 0 });
-      }
-    });
+          [...(state.battle.allies || []), ...(state.battle.enemies || [])].forEach((unitKey) => {
+            const uSheet = getUnitSheet(unitKey);
+            if (Number(uSheet.shield) > 0 || Number(uSheet.powerBuff) > 0) {
+              saveUnitSheet(unitKey, { ...uSheet, shield: 0, powerBuff: 0 });
+            }
+          });
 
-    state.battle.active = false;
+          state.battle.active = false;
           stopBattleBgm();
+          if (state.ambientBgm?.videoId) {
+            startBattleBgm(state.ambientBgm);
+          }
           renderBattleArena();
+        } else if (data.type === "bgm-sync") {
+          state.ambientBgm = data.bgm || null;
+          if (!state.battle.active) {
+            if (state.ambientBgm?.videoId) {
+              startBattleBgm(state.ambientBgm);
+            } else {
+              stopBattleBgm();
+            }
+          }
         } else if (data.type === "session-restore") {
           applyRestoredSession(data.session);
         } else if (data.type === "log-import") {
@@ -4176,17 +4266,15 @@
         },
         events: {
           onReady: () => {
-            if (state.battle.active && state.battle.bgm?.videoId) {
-              startBattleBgm(state.battle.bgm);
+            const activeBgm = getActiveBgm();
+            if (activeBgm) {
+              startBattleBgm(activeBgm);
             }
           },
           onStateChange: (ev) => {
-            if (
-              ev.data === window.YT.PlayerState.ENDED &&
-              state.battle.active &&
-              state.battle.bgm?.videoId
-            ) {
-              const startSec = Number(state.battle.bgm.startSec) || 0;
+            const activeBgm = getActiveBgm();
+            if (ev.data === window.YT.PlayerState.ENDED && activeBgm) {
+              const startSec = Number(activeBgm.startSec) || 0;
               battleYtPlayer.seekTo(startSec, true);
               battleYtPlayer.playVideo();
             }
@@ -4427,6 +4515,33 @@
     return 0;
   }
 
+  function getActiveBgm() {
+    if (state.battle.active && state.battle.bgm?.videoId) {
+      return state.battle.bgm;
+    }
+    if (state.ambientBgm?.videoId) {
+      return state.ambientBgm;
+    }
+    return null;
+  }
+
+  function applyBgmVolume() {
+    const vol = state.battleMuted ? 0 : Math.max(0, Math.min(100, Number(state.bgmVolume) ?? 75));
+    if (bgmVolumeSlider) bgmVolumeSlider.value = String(state.bgmVolume ?? 75);
+    if (bgmVolumeVal) bgmVolumeVal.textContent = `${state.bgmVolume ?? 75}%`;
+    if (btnGlobalBgmMute) {
+      btnGlobalBgmMute.textContent = state.battleMuted ? "음소거 해제" : "음소거";
+    }
+    if (btnBattleMute) {
+      btnBattleMute.textContent = state.battleMuted ? "음소거 해제" : "음소거";
+    }
+    if (battleYtPlayer && typeof battleYtPlayer.setVolume === "function") {
+      try {
+        battleYtPlayer.setVolume(vol);
+      } catch {}
+    }
+  }
+
   function stopBattleBgm() {
     if (battleBgmLoopTimer) {
       clearInterval(battleBgmLoopTimer);
@@ -4439,6 +4554,7 @@
     }
     battleBgmStatus.classList.add("hidden");
     btnBattleMute.classList.add("hidden");
+    if (globalBgmStatus) globalBgmStatus.classList.add("hidden");
   }
 
   function startBattleBgm(bgm) {
@@ -4448,17 +4564,22 @@
     const startSec = Math.max(0, Number(bgm.startSec) || 0);
     const endSec = Math.max(0, Number(bgm.endSec) || 0);
     const hasSectionLoop = endSec > startSec;
-
-    battleBgmStatus.textContent = hasSectionLoop
+    const statusText = hasSectionLoop
       ? `BGM 구간 루프 (${startSec}s ~ ${endSec}s)`
       : "BGM 재생 중";
+
+    battleBgmStatus.textContent = statusText;
     battleBgmStatus.classList.remove("hidden");
     btnBattleMute.classList.remove("hidden");
-    btnBattleMute.textContent = state.battleMuted ? "음소거 해제" : "음소거";
+    if (globalBgmStatus) {
+      globalBgmStatus.textContent = statusText;
+      globalBgmStatus.classList.remove("hidden");
+    }
+    applyBgmVolume();
 
     if (battleYtPlayer && typeof battleYtPlayer.loadVideoById === "function") {
       try {
-        battleYtPlayer.setVolume(state.battleMuted ? 0 : 75);
+        applyBgmVolume();
         battleYtPlayer.loadVideoById({
           videoId: bgm.videoId,
           startSeconds: startSec,
@@ -4468,7 +4589,7 @@
 
     if (hasSectionLoop) {
       battleBgmLoopTimer = setInterval(() => {
-        if (!state.battle.active || !battleYtPlayer) return;
+        if (!getActiveBgm() || !battleYtPlayer) return;
         if (typeof battleYtPlayer.getCurrentTime !== "function") return;
         try {
           const cur = battleYtPlayer.getCurrentTime();
@@ -4482,13 +4603,65 @@
 
   btnBattleMute.addEventListener("click", () => {
     state.battleMuted = !state.battleMuted;
-    btnBattleMute.textContent = state.battleMuted ? "음소거 해제" : "음소거";
-    if (battleYtPlayer && typeof battleYtPlayer.setVolume === "function") {
-      try {
-        battleYtPlayer.setVolume(state.battleMuted ? 0 : 75);
-      } catch {}
-    }
+    applyBgmVolume();
   });
+
+  if (btnGlobalBgmMute) {
+    btnGlobalBgmMute.addEventListener("click", () => {
+      state.battleMuted = !state.battleMuted;
+      applyBgmVolume();
+    });
+  }
+
+  if (bgmVolumeSlider) {
+    bgmVolumeSlider.addEventListener("input", () => {
+      state.bgmVolume = Math.max(0, Math.min(100, Number(bgmVolumeSlider.value) || 0));
+      if (state.bgmVolume > 0 && state.battleMuted) {
+        state.battleMuted = false;
+      }
+      applyBgmVolume();
+    });
+  }
+
+  if (btnGmBgmPlay) {
+    btnGmBgmPlay.addEventListener("click", () => {
+      if (!state.isHost) return;
+      const rawUrl = (gmBgmUrl?.value || "").trim();
+      const videoId = rawUrl ? parseYouTubeVideoId(rawUrl) : "";
+      if (!videoId) {
+        appendLog({ kind: "system", text: "올바른 유튜브 링크 또는 영상 ID를 입력해주세요." });
+        return;
+      }
+      const startSec = parseTimeToSeconds(gmBgmStart?.value || "");
+      const endSec = parseTimeToSeconds(gmBgmEnd?.value || "");
+      if (endSec > 0 && endSec <= startSec) {
+        appendLog({ kind: "system", text: "구간 루프 종료 시간은 시작 시간보다 커야 합니다." });
+        return;
+      }
+      state.ambientBgm = { videoId, startSec, endSec };
+      if (!state.battle.active) {
+        startBattleBgm(state.ambientBgm);
+      }
+      broadcast({ type: "bgm-sync", bgm: state.ambientBgm });
+      hostLogAndBroadcast(
+        endSec > startSec
+          ? `🎵 GM이 비전투 BGM을 재생합니다. (구간 루프 ${startSec}s ~ ${endSec}s)`
+          : "🎵 GM이 비전투 BGM을 재생합니다."
+      );
+    });
+  }
+
+  if (btnGmBgmStop) {
+    btnGmBgmStop.addEventListener("click", () => {
+      if (!state.isHost) return;
+      state.ambientBgm = null;
+      if (!state.battle.active) {
+        stopBattleBgm();
+      }
+      broadcast({ type: "bgm-sync", bgm: null });
+      hostLogAndBroadcast("🔇 GM이 비전투 BGM을 정지했습니다.");
+    });
+  }
 
   function getUnitDisplayName(key) {
     const entry = getSheetEntryByKey(key);
@@ -5393,9 +5566,28 @@
     if (useType === "countdown") {
       const maxCd = Math.max(1, Number(skill.countdownMax) || 8);
       const nextCd = (Number(skill.countdownCur ?? maxCd)) - usedDiceVal;
+      const cdTrackKey = String(
+        Number.isInteger(skill._itemIdx) ? `item:${skill._itemIdx}` : `sk:${skillIndex}`
+      );
+      if (!uState.cdInvestedDice) uState.cdInvestedDice = {};
+      const prevInvested = Array.isArray(uState.cdInvestedDice[cdTrackKey])
+        ? uState.cdInvestedDice[cdTrackKey]
+        : [];
+      const allInvested = [...prevInvested, ...consumedDiceObjs];
+
       if (nextCd <= 0) {
         skill.countdownCur = maxCd;
         uState.usedSkills.push(skillIndex);
+        if (
+          (skill.returnAllCountdownDice || skill.weaponTag === "short_blunt") &&
+          allInvested.length > 0
+        ) {
+          uState.dicePool = [...(uState.dicePool || []), ...allInvested];
+          delete uState.cdInvestedDice[cdTrackKey];
+          hostLogAndBroadcast(
+            `↩ [${skill.name}] [짧은 둔기] 카운트다운에 사용된 주사위(${allInvested.map((d) => d.value).join(", ")})를 모두 돌려받았습니다!`
+          );
+        }
         if (Number.isInteger(skill._reloadItemIdx)) {
           const items = Array.isArray(sheet.items) ? [...sheet.items] : [];
           const needAmmo = skill.ammoMax || maxCd;
@@ -5507,6 +5699,9 @@
         }
       } else {
         skill.countdownCur = nextCd;
+        if (skill.returnAllCountdownDice || skill.weaponTag === "short_blunt") {
+          uState.cdInvestedDice[cdTrackKey] = allInvested;
+        }
         hostLogAndBroadcast(
           `⏳ ${actorName} [${skill.name}]에 주사위(${usedDiceVal}) 투입 → 남은 카운트다운: ${nextCd}`
         );
@@ -5802,6 +5997,17 @@
             hostLogAndBroadcast(
               `🛡 [${skill.name}] ${actorName} 방어도 +${usedDiceVal} (현재 ${aSheet.shield})`
             );
+          }
+          if (skill.destroyEnemyDieOn5Plus && dealt >= 5) {
+            const tStateForSmash = state.battle.unitStates?.[targetKey];
+            if (tStateForSmash?.dicePool?.length > 0) {
+              const rmIdx = Math.floor(Math.random() * tStateForSmash.dicePool.length);
+              const [lostDie] = tStateForSmash.dicePool.splice(rmIdx, 1);
+              state.battle.unitStates[targetKey] = tStateForSmash;
+              hostLogAndBroadcast(
+                `🔨 [${skill.name}] 5 이상 피해(${dealt}) 적중! ${getUnitDisplayName(targetKey)}의 주사위 1개(${lostDie.value})를 파괴했습니다!`
+              );
+            }
           }
         }
         if (skill.returnDiceOnHit && consumedDiceObjs.length > 0) {
@@ -6773,6 +6979,9 @@
 
     state.battle.active = false;
     stopBattleBgm();
+    if (state.ambientBgm?.videoId) {
+      startBattleBgm(state.ambientBgm);
+    }
     renderBattleArena();
     syncRosterToAll();
     broadcast({ type: "battle-end" });
