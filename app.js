@@ -3666,10 +3666,74 @@
   });
 
   // === Host Logic ===
+  const PEER_CHUNK_SIZE = 40000;
+
+  async function safeSend(conn, payload) {
+    if (!conn || !conn.open) return;
+    try {
+      const raw = JSON.stringify(payload);
+      if (raw.length <= PEER_CHUNK_SIZE) {
+        conn.send(payload);
+        return;
+      }
+      const total = Math.ceil(raw.length / PEER_CHUNK_SIZE);
+      const chunkId = `chk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      for (let i = 0; i < total; i++) {
+        if (!conn.open) return;
+        const part = raw.slice(i * PEER_CHUNK_SIZE, (i + 1) * PEER_CHUNK_SIZE);
+        conn.send({
+          type: "chunk-part",
+          chunkId,
+          index: i,
+          total,
+          part,
+        });
+        if (i + 1 < total) {
+          await new Promise((r) => setTimeout(r, 8));
+        }
+      }
+    } catch (err) {
+      console.error("safeSend error:", err);
+    }
+  }
+
+  function createChunkReceiver(onMessage) {
+    const chunks = new Map();
+    return (data) => {
+      if (!data || typeof data !== "object") return;
+      if (data.type === "chunk-part") {
+        const { chunkId, index, total, part } = data;
+        if (!chunkId || !Number.isInteger(index) || !Number.isInteger(total) || total <= 0) {
+          return;
+        }
+        let entry = chunks.get(chunkId);
+        if (!entry) {
+          entry = { total, parts: new Array(total), received: 0 };
+          chunks.set(chunkId, entry);
+        }
+        if (entry.parts[index] === undefined) {
+          entry.parts[index] = String(part || "");
+          entry.received += 1;
+        }
+        if (entry.received >= entry.total) {
+          chunks.delete(chunkId);
+          try {
+            const parsed = JSON.parse(entry.parts.join(""));
+            onMessage(parsed);
+          } catch (err) {
+            console.error("chunk reassemble error:", err);
+          }
+        }
+        return;
+      }
+      onMessage(data);
+    };
+  }
+
   function broadcast(payload, excludePeerId = null) {
     state.connections.forEach((conn, peerId) => {
       if (peerId !== excludePeerId && conn.open) {
-        conn.send(payload);
+        safeSend(conn, payload);
       }
     });
   }
@@ -3715,7 +3779,7 @@
   function handleHostIncomingConnection(conn) {
     let authenticatedSlot = null;
 
-    conn.on("data", (data) => {
+    const handleHostData = (data) => {
       if (!data || typeof data !== "object") return;
 
       if (data.type === "join-request") {
@@ -3755,7 +3819,7 @@
         authenticatedSlot = slot;
         state.connections.set(conn.peer, conn);
 
-        conn.send({
+        safeSend(conn, {
           type: "join-accepted",
           roomId: state.roomId,
           gmName: state.gmName,
@@ -3880,7 +3944,9 @@
         appendLog({ kind: "dice", sender: packet.sender, isGm: false, text });
         broadcast(packet);
       }
-    });
+    };
+
+    conn.on("data", createChunkReceiver(handleHostData));
 
     const handleDisconnect = () => {
       if (!authenticatedSlot) return;
@@ -3996,7 +4062,7 @@
         conn.send({ type: "join-request", name: playerName });
       });
 
-      conn.on("data", (data) => {
+      const handleClientData = (data) => {
         if (!data || typeof data !== "object") return;
 
         if (data.type === "join-accepted") {
@@ -4143,7 +4209,9 @@
           alert(data.reason || "세션에서 퇴장되었습니다.");
           leaveRoom();
         }
-      });
+      };
+
+      conn.on("data", createChunkReceiver(handleClientData));
 
       conn.on("close", () => {
         if (viewRoom.classList.contains("active")) {
@@ -7104,7 +7172,8 @@
     try {
       const parsed = JSON.parse(await file.text());
       applyRestoredSession(parsed);
-      broadcast({ type: "session-restore", session: buildSessionPayload() });
+      const clientSession = { ...buildSessionPayload(), savedMaps: [] };
+      broadcast({ type: "session-restore", session: clientSession });
     } catch {
       appendLog({
         kind: "system",
