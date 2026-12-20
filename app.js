@@ -4006,26 +4006,72 @@
     btnStartHost.disabled = true;
     setBadge("connecting", "호스팅 시작 중...");
 
-    const peer = new Peer(roomId, { debug: 1 });
+    const peer = new Peer(roomId, { debug: 1, pingInterval: 5000 });
     state.peer = peer;
+    let hostOpenedOnce = false;
+    let hostReconnectTimer = null;
 
     peer.on("open", () => {
       btnStartHost.disabled = false;
       setBadge("online", "호스팅 중");
-      enterRoomView();
-      renderRoster();
-      appendLog({
-        kind: "system",
-        text: `세션이 열렸습니다. 방 코드(${roomId}) 또는 초대 링크를 플레이어에게 공유하세요.`,
-      });
+      if (!hostOpenedOnce) {
+        hostOpenedOnce = true;
+        enterRoomView();
+        renderRoster();
+        appendLog({
+          kind: "system",
+          text: `세션이 열렸습니다. 방 코드(${roomId}) 또는 초대 링크를 플레이어에게 공유하세요.`,
+        });
+      } else {
+        appendLog({
+          kind: "system",
+          text: "✅ 시그널링 서버에 다시 연결되었습니다.",
+        });
+      }
     });
 
     peer.on("connection", handleHostIncomingConnection);
 
+    peer.on("disconnected", () => {
+      if (state.peer !== peer || peer.destroyed) return;
+      setBadge("connecting", "재연결 중...");
+      appendLog({
+        kind: "system",
+        text: "⚠ 시그널링 서버 연결이 끊어졌습니다. 자동 재연결을 시도합니다...",
+      });
+      clearTimeout(hostReconnectTimer);
+      hostReconnectTimer = setTimeout(() => {
+        if (state.peer === peer && !peer.destroyed && peer.disconnected) {
+          try {
+            peer.reconnect();
+          } catch {}
+        }
+      }, 1000);
+    });
+
     peer.on("error", (err) => {
       btnStartHost.disabled = false;
       setBadge("error", "연결 오류");
-      showError(hostErrorEl, `호스팅 오류: ${err.message || err.type}`);
+      const errText = `호스팅 오류 (${err.type || "error"}): ${err.message || "알 수 없는 오류"}`;
+      showError(hostErrorEl, errText);
+      if (viewRoom.classList.contains("active")) {
+        appendLog({ kind: "system", text: `⚠ ${errText}` });
+      }
+      if (
+        state.peer === peer &&
+        !peer.destroyed &&
+        peer.disconnected &&
+        ["network", "disconnected", "socket-error", "server-error"].includes(err.type)
+      ) {
+        clearTimeout(hostReconnectTimer);
+        hostReconnectTimer = setTimeout(() => {
+          if (state.peer === peer && !peer.destroyed && peer.disconnected) {
+            try {
+              peer.reconnect();
+            } catch {}
+          }
+        }, 2500);
+      }
     });
   });
 
@@ -4050,7 +4096,7 @@
     btnJoinRoom.disabled = true;
     setBadge("connecting", "세션 접속 중...");
 
-    const peer = new Peer(undefined, { debug: 1 });
+    const peer = new Peer(undefined, { debug: 1, pingInterval: 5000 });
     state.peer = peer;
     state.isHost = false;
 
