@@ -1185,6 +1185,10 @@
     return Number(sheet?.hp) <= 0 || Number(sheet?.infection) >= 3;
   }
 
+  function isPlayerSpectator(slot) {
+    return Boolean(slot?.spectator);
+  }
+
   function isMyCharacterDead() {
     if (state.isHost) return false;
     const mySlot = state.slots.find((s) => s.name === state.myName);
@@ -1205,6 +1209,7 @@
     isGm = false,
     isNpc = false,
     isDead = false,
+    isSpectator = false,
     npcColor = "",
     text = "",
     imageData = "",
@@ -1218,13 +1223,14 @@
       isGm,
       isNpc,
       isDead: Boolean(isDead),
+      isSpectator: Boolean(isSpectator),
       npcColor: resolvedNpcColor,
       text,
       imageData: imageData || "",
     });
 
     const row = document.createElement("div");
-    row.className = `log-entry${isDead ? " is-dead" : ""}`;
+    row.className = `log-entry${isDead ? " is-dead" : ""}${isSpectator ? " is-spectator" : ""}`;
 
     const timeSpan = document.createElement("span");
     timeSpan.className = "log-time";
@@ -3429,8 +3435,9 @@
     // Player slots
     state.slots.forEach((slot) => {
       const dead = isPlayerDead(slot);
+      const isSpec = isPlayerSpectator(slot);
       const li = document.createElement("li");
-      li.className = `roster-item${dead ? " is-dead" : ""}`;
+      li.className = `roster-item${dead ? " is-dead" : ""}${isSpec ? " is-spectator" : ""}`;
 
       const left = document.createElement("div");
       left.className = "roster-name-wrap";
@@ -3473,6 +3480,34 @@
         deadTag.className = "dead-tag";
         deadTag.textContent = "[사망]";
         right.appendChild(deadTag);
+      }
+
+      if (state.isHost) {
+        const specLbl = document.createElement("label");
+        specLbl.className = "spectator-toggle";
+        specLbl.title = "관전화 토글";
+        const specCb = document.createElement("input");
+        specCb.type = "checkbox";
+        specCb.checked = isSpec;
+        specCb.addEventListener("change", () => {
+          slot.spectator = specCb.checked;
+          syncRosterToAll();
+          hostLogAndBroadcast(
+            slot.spectator
+              ? `👁 ${slot.name} 님이 관전 상태로 전환되었습니다.`
+              : `👁 ${slot.name} 님의 관전 상태가 해제되었습니다.`
+          );
+        });
+        const specTxt = document.createElement("span");
+        specTxt.textContent = "관전";
+        specLbl.appendChild(specCb);
+        specLbl.appendChild(specTxt);
+        right.appendChild(specLbl);
+      } else if (isSpec) {
+        const specTag = document.createElement("span");
+        specTag.className = "spectator-tag";
+        specTag.textContent = "[관전]";
+        right.appendChild(specTag);
       }
 
       const tag = document.createElement("span");
@@ -3570,9 +3605,10 @@
     renderCharacterSheet();
     updateDeadStateUI();
     if (state.battle.active) renderBattleArena();
-    const publicSlots = state.slots.map(({ name, connected, sheet }) => ({
+    const publicSlots = state.slots.map(({ name, connected, spectator, sheet }) => ({
       name,
       connected,
+      spectator: Boolean(spectator),
       sheet,
     }));
     broadcast({
@@ -3690,6 +3726,7 @@
         const text = String(data.text || "").trim();
         if (!text) return;
         const dead = isPlayerDead(authenticatedSlot);
+        const spectator = isPlayerSpectator(authenticatedSlot);
         const isEgoist =
           getSanityBreakState(authenticatedSlot.sheet)?.title === "이기주의";
         const packet = {
@@ -3697,6 +3734,7 @@
           sender: authenticatedSlot.name,
           isGm: false,
           isDead: dead,
+          isSpectator: spectator,
           text,
         };
         appendLog({
@@ -3704,6 +3742,7 @@
           sender: packet.sender,
           isGm: false,
           isDead: dead,
+          isSpectator: spectator,
           text,
         });
         if (isEgoist) {
@@ -3716,6 +3755,7 @@
         if (!imageData.startsWith("data:image/")) return;
         const text = String(data.text || "").trim();
         const dead = isPlayerDead(authenticatedSlot);
+        const spectator = isPlayerSpectator(authenticatedSlot);
         const isEgoist =
           getSanityBreakState(authenticatedSlot.sheet)?.title === "이기주의";
         const packet = {
@@ -3724,6 +3764,7 @@
           isGm: false,
           isNpc: false,
           isDead: dead,
+          isSpectator: spectator,
           text,
           imageData,
         };
@@ -3732,6 +3773,7 @@
           sender: packet.sender,
           isGm: false,
           isDead: dead,
+          isSpectator: spectator,
           text,
           imageData,
         });
@@ -3932,6 +3974,7 @@
             isGm: data.isGm,
             isNpc: data.isNpc,
             isDead: Boolean(data.isDead),
+            isSpectator: Boolean(data.isSpectator),
             npcColor: data.npcColor,
             text: data.text,
           });
@@ -3942,6 +3985,7 @@
             isGm: data.isGm,
             isNpc: data.isNpc,
             isDead: Boolean(data.isDead),
+            isSpectator: Boolean(data.isSpectator),
             npcColor: data.npcColor,
             text: data.text,
             imageData: data.imageData,
@@ -6742,7 +6786,11 @@
       exportedAt: new Date().toISOString(),
       gmName: state.gmName,
       slowModeSeconds: state.slowModeSeconds,
-      slots: state.slots.map(({ name, sheet }) => ({ name, sheet })),
+      slots: state.slots.map(({ name, spectator, sheet }) => ({
+        name,
+        spectator: Boolean(spectator),
+        sheet,
+      })),
       npcs: state.npcs,
       mapState: state.mapState,
       savedMaps: state.savedMaps,
@@ -6768,6 +6816,7 @@
             name: String(s.name),
             connected: prev ? prev.connected : false,
             peerId: prev ? prev.peerId : null,
+            spectator: Boolean(s.spectator),
             sheet: { ...createDefaultSheet(), ...(s.sheet || {}) },
           };
         });
@@ -6775,6 +6824,7 @@
         state.slots = session.slots.map((s) => ({
           name: String(s.name),
           connected: Boolean(s.connected),
+          spectator: Boolean(s.spectator),
           sheet: { ...createDefaultSheet(), ...(s.sheet || {}) },
         }));
       }

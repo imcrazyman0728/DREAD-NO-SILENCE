@@ -1112,8 +1112,37 @@ input:focus {
 }
 
 .log-entry.is-dead .log-sender,
-.log-entry.is-dead .log-text {
+.log-entry.is-dead .log-text,
+.log-entry.is-spectator .log-sender,
+.log-entry.is-spectator .log-text {
   color: #7e8696;
+}
+
+.roster-item.is-spectator {
+  opacity: 0.72;
+  border-color: #3a3d46;
+}
+
+.spectator-tag {
+  font-size: 0.72rem;
+  color: #9ea5b3;
+  font-weight: 700;
+}
+
+.spectator-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.74rem;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.spectator-toggle input {
+  width: auto;
+  margin: 0;
+  cursor: pointer;
 }
 
 /* Stage / Log */
