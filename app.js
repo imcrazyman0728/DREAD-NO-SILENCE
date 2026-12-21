@@ -850,6 +850,10 @@
       name: "장애 - 대인기피증",
       desc: "[일상] 대인관계 관련 판정 보정치 -2.",
     },
+    "장애 - 첨단 공포증": {
+      name: "장애 - 첨단 공포증",
+      desc: "[일상] 참격, 관통 속성 무기 사용 불가. 참격, 관통 속성으로 공격 받을 때마다 정신력 피해를 3만큼 받음.",
+    },
   };
 
   const SKILL_PRESETS = {
@@ -1288,6 +1292,7 @@
     text = "",
     imageData = "",
     time = formatTime(),
+    skipScroll = false,
   }) {
     const resolvedNpcColor = isNpc ? sanitizeHexColor(npcColor) : "";
     state.logHistory.push({
@@ -1376,7 +1381,9 @@
     }
 
     sessionLog.appendChild(row);
-    sessionLog.scrollTop = sessionLog.scrollHeight;
+    if (!skipScroll) {
+      sessionLog.scrollTop = sessionLog.scrollHeight;
+    }
   }
 
   // === Tab & Slot UI ===
@@ -2336,7 +2343,6 @@
     renderMap();
     renderCharacterSheet();
     syncMapToAll();
-    hostLogAndBroadcast(`적 프리셋 [${marker.name}]이(가) 맵에 소환되었습니다.`);
   });
 
   selectedMarkerSize.addEventListener("input", () => {
@@ -5158,6 +5164,55 @@
     syncBattleStateToAll();
   }
 
+  function isSharpWeaponSkill(skill) {
+    if (!skill) return false;
+    if (skill.damageType === "slash" || skill.damageType === "pierce") {
+      return true;
+    }
+    return ["axe", "sword", "spear", "dagger", "firearm"].includes(
+      skill.weaponTag
+    );
+  }
+
+  function evaluateStatCheck(sheet, statKey, roll) {
+    const base = Number(sheet?.[statKey]) || 0;
+    const pList = sheet?.passives || [];
+    const hasP = (n) => pList.some((p) => p.name === n);
+    let mod = 0;
+
+    if (String(sheet?.hasCold) === "true") mod -= 1;
+    const hStage = Number(sheet?.hungerStage) || 0;
+    if (hStage === 2 && statKey === "str") mod -= 1;
+    if (hStage === 3) {
+      if (statKey === "str") mod -= 3;
+      if (statKey === "wis") mod -= 2;
+    }
+    if (hStage === 4) mod -= 5;
+
+    if (statKey === "str") {
+      if (hasP("직업 - 퇴역군인[북한]")) mod += 1;
+      if (sheet?.personalityType === "광기" || hasP("성격 - 광기")) mod += 1;
+    } else if (statKey === "wis") {
+      if (sheet?.personalityType === "냉정" || hasP("성격 - 냉정")) mod += 1;
+    } else if (statKey === "agi") {
+      if (sheet?.personalityType === "순수" || hasP("성격 - 순수")) mod += 1;
+      if (hasP("직업 - 경찰")) mod += Math.floor((Number(sheet?.str) || 0) / 5);
+      if (hasP("장애 - 아킬레스건 단축증")) mod -= 1;
+    }
+
+    const sb = getSanityBreakState(sheet);
+    if (sb?.title === "더럽혀짐" && statKey === "agi") mod -= 3;
+    if (sb?.title === "판단불가" && statKey === "wis") mod -= 3;
+    if (sb?.title === "현실자각" && statKey === "str") mod -= 3;
+
+    const statValue = base + mod;
+    return {
+      roll,
+      statValue,
+      success: roll < statValue,
+    };
+  }
+
   function applyDamageToUnit(
     targetKey,
     rawDamage,
@@ -5313,6 +5368,18 @@
       );
     }
 
+    // [장애 - 첨단 공포증] 참격·관통 속성으로 공격 받을 때마다 정신력 피해 3
+    if (
+      dmg > 0 &&
+      (damageType === "slash" || damageType === "pierce") &&
+      (sheet.passives || []).some((p) => p.name === "장애 - 첨단 공포증")
+    ) {
+      sheet.san = Math.max(0, (Number(sheet.san) || 0) - 3);
+      hostLogAndBroadcast(
+        `😱 [장애 - 첨단 공포증] ${name} 참격/관통 피격 → 정신력 피해 3! (남은 정신력 ${sheet.san}/${sheet.maxSan})`
+      );
+    }
+
     // 무기 속성 누적 및 상태이상 부여 (방어도에 의해 완전히 차단(rem <= 0)되면 부여하지 않음)
     let triggeredSever = false;
     if (rem > 0) {
@@ -5450,12 +5517,11 @@
         let failed = false;
         if (attackerKey && attackerKey.startsWith("player:")) {
           const attackerSheet = getUnitSheet(attackerKey);
-          const strBonus = Math.floor((Number(attackerSheet.str) || 0) / 5);
           const roll = Math.floor(Math.random() * 20) + 1;
-          const total = roll + strBonus;
-          failed = total < 12;
+          const chk = evaluateStatCheck(attackerSheet, "str", roll);
+          failed = !chk.success;
           hostLogAndBroadcast(
-            `🎲 [불안정 동화] ${getUnitDisplayName(attackerKey)} 힘 판정 d20(${roll}) + 보정(${strBonus}) = ${total} → ${
+            `🎲 [불안정 동화] ${getUnitDisplayName(attackerKey)} 힘 판정 d20(${roll}) vs 힘(${chk.statValue}) → ${
               failed ? "실패!" : "성공!"
             }`
           );
@@ -5587,6 +5653,15 @@
     if (actorSanBreak?.title === "이기주의" && effectType === "skill") {
       hostLogAndBroadcast(
         `✖ [우울 - 이기주의] ${getUnitDisplayName(actorKey)}은(는) 정신력이 0이어서 스킬형 기술을 사용할 수 없습니다.`
+      );
+      return;
+    }
+    if (
+      (sheet.passives || []).some((p) => p.name === "장애 - 첨단 공포증") &&
+      isSharpWeaponSkill(skill)
+    ) {
+      hostLogAndBroadcast(
+        `✖ [장애 - 첨단 공포증] ${getUnitDisplayName(actorKey)}은(는) 참격/관통 속성 무기(${skill.name})를 사용할 수 없습니다.`
       );
       return;
     }
@@ -6208,37 +6283,16 @@
     } else if (data.action === "flee") {
       if (state.battle.noEscape) return;
       const roll = rollDiceWithRig(20);
-      const agi = Number(slot.sheet?.agi) || 0;
-      const pList = slot.sheet?.passives || [];
-      const hasP = (n) => pList.some((p) => p.name === n);
-      const pureBonus =
-        slot.sheet?.personalityType === "순수" || hasP("성격 - 순수") ? 1 : 0;
-      const policeBonus = hasP("직업 - 경찰")
-        ? Math.floor((Number(slot.sheet?.str) || 0) / 5)
-        : 0;
-      const achillesPen = hasP("장애 - 아킬레스건 단축증") ? -1 : 0;
-      const coldPen = String(slot.sheet?.hasCold) === "true" ? -1 : 0;
-      const cravingPen = Number(slot.sheet?.hungerStage) === 4 ? -5 : 0;
-      const sanBreakPen =
-        getSanityBreakState(slot.sheet)?.title === "더럽혀짐" ? -3 : 0;
-      const bonus =
-        Math.floor(agi / 5) +
-        pureBonus +
-        policeBonus +
-        achillesPen +
-        coldPen +
-        cravingPen +
-        sanBreakPen;
-      const total = roll + bonus;
-      if (total >= 12) {
+      const chk = evaluateStatCheck(slot.sheet, "agi", roll);
+      if (chk.success) {
         state.battle.unitStates[playerKey] = {
           ...(state.battle.unitStates[playerKey] || {}),
           retreated: true,
         };
-        hostLogAndBroadcast(`💨 ${slot.name} 도주 판정 d20(${roll}) + 민첩보정(${bonus}) = ${total} → 도주 성공!`);
+        hostLogAndBroadcast(`💨 ${slot.name} 도주 판정 d20(${roll}) < 민첩(${chk.statValue}) → 도주 성공!`);
         advanceBattleTurn();
       } else {
-        hostLogAndBroadcast(`✖ ${slot.name} 도주 판정 d20(${roll}) + 민첩보정(${bonus}) = ${total} → 도주 실패!`);
+        hostLogAndBroadcast(`✖ ${slot.name} 도주 판정 d20(${roll}) ≥ 민첩(${chk.statValue}) → 도주 실패!`);
         advanceBattleTurn();
       }
     } else if (data.action === "extinguish") {
@@ -6473,8 +6527,13 @@
         const blockedBySan =
           (sb?.title === "자기혐오" && (sk.effectType || "attack") === "attack") ||
           (sb?.title === "이기주의" && sk.effectType === "skill");
+        const hasSharpPhobia = (activeSheet?.passives || []).some(
+          (p) => p.name === "장애 - 첨단 공포증"
+        );
+        const blockedByPhobia = hasSharpPhobia && isSharpWeaponSkill(sk);
         const used =
           blockedBySan ||
+          blockedByPhobia ||
           curUses >= maxUses ||
           (maxUses === 1 && (uState.usedSkills || []).includes(idx));
         const opt = document.createElement("option");
@@ -6486,6 +6545,8 @@
             : "";
         opt.textContent = blockedBySan
           ? `${sk.name} (${sb.title} 사용불가)`
+          : blockedByPhobia
+          ? `${sk.name} (첨단 공포증 사용불가)`
           : used
           ? `${sk.name} (사용됨)`
           : maxUses > 1
@@ -6620,21 +6681,19 @@
         }
         if (state.battle.noEscape) return;
         const roll = rollDiceWithRig(20);
-        const agi = Number(getUnitSheet(activeKey).agi) || 0;
-        const bonus = Math.floor(agi / 5);
-        const total = roll + bonus;
-        if (total >= 12) {
+        const chk = evaluateStatCheck(getUnitSheet(activeKey), "agi", roll);
+        if (chk.success) {
           state.battle.unitStates[activeKey] = {
             ...(state.battle.unitStates[activeKey] || {}),
             retreated: true,
           };
           hostLogAndBroadcast(
-            `💨 ${getUnitDisplayName(activeKey)} 도주 판정 d20(${roll}) + 민첩보정(${bonus}) = ${total} → 도주 성공!`
+            `💨 ${getUnitDisplayName(activeKey)} 도주 판정 d20(${roll}) < 민첩(${chk.statValue}) → 도주 성공!`
           );
           advanceBattleTurn();
         } else {
           hostLogAndBroadcast(
-            `✖ ${getUnitDisplayName(activeKey)} 도주 판정 d20(${roll}) + 민첩보정(${bonus}) = ${total} → 도주 실패!`
+            `✖ ${getUnitDisplayName(activeKey)} 도주 판정 d20(${roll}) ≥ 민첩(${chk.statValue}) → 도주 실패!`
           );
           advanceBattleTurn();
         }
@@ -7177,7 +7236,7 @@
     sessionLog.innerHTML = "";
     state.logHistory = [];
     if (Array.isArray(session.logHistory)) {
-      session.logHistory.forEach((entry) => appendLog(entry));
+      session.logHistory.forEach((entry) => appendLog({ ...entry, skipScroll: true }));
     }
     appendLog({ kind: "system", text: "저장된 세션 전체를 불러왔습니다." });
 
