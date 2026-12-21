@@ -1118,6 +1118,14 @@ input:focus {
   color: #7e8696;
 }
 
+.typing-indicator {
+  font-size: 0.78rem;
+  color: var(--accent);
+  padding: 4px 8px;
+  min-height: 22px;
+  font-style: italic;
+}
+
 .roster-item.is-spectator {
   opacity: 0.72;
   border-color: #3a3d46;
@@ -1301,6 +1309,47 @@ input:focus {
 .log-entry {
   font-size: 0.92rem;
   word-break: break-word;
+  position: relative;
+}
+
+.log-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  vertical-align: middle;
+}
+
+.log-entry:hover .log-actions,
+.log-entry:focus-within .log-actions {
+  opacity: 1;
+}
+
+.log-action-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--muted);
+  border-radius: 4px;
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+
+.log-action-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.log-action-btn.is-delete:hover {
+  color: #ff8e88;
+  border-color: #ff6b63;
+}
+
+.log-edited-tag {
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-left: 4px;
 }
 
 .log-time {

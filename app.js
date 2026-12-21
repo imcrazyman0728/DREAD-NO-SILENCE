@@ -94,6 +94,7 @@
   const battleGmDiceStat = document.getElementById("battle-gm-dice-stat");
   const battleGmDiceVal = document.getElementById("battle-gm-dice-val");
   const btnGmGiveDice = document.getElementById("btn-gm-give-dice");
+  const btnGmTempTurn = document.getElementById("btn-gm-temp-turn");
   const battleSetupModal = document.getElementById("battle-setup-modal");
   const btnCloseBattleModal = document.getElementById("btn-close-battle-modal");
   const battleSetupForm = document.getElementById("battle-setup-form");
@@ -117,6 +118,7 @@
   const bossSmileRight = document.getElementById("boss-smile-right");
   const bossTitleImg = document.getElementById("boss-title-img");
   const bossSubtitle = document.getElementById("boss-subtitle");
+  const typingIndicator = document.getElementById("typing-indicator");
   const btnExportSession = document.getElementById("btn-export-session");
   const btnImportSession = document.getElementById("btn-import-session");
   const importSessionFile = document.getElementById("import-session-file");
@@ -1282,20 +1284,25 @@
   }
 
   function appendLog({
+    id = "",
     kind = "chat",
     sender = "",
     isGm = false,
     isNpc = false,
     isDead = false,
     isSpectator = false,
+    edited = false,
     npcColor = "",
     text = "",
     imageData = "",
     time = formatTime(),
     skipScroll = false,
   }) {
+    const msgId =
+      id || `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const resolvedNpcColor = isNpc ? sanitizeHexColor(npcColor) : "";
-    state.logHistory.push({
+    const entryObj = {
+      id: msgId,
       time,
       kind,
       sender,
@@ -1303,13 +1310,16 @@
       isNpc,
       isDead: Boolean(isDead),
       isSpectator: Boolean(isSpectator),
+      edited: Boolean(edited),
       npcColor: resolvedNpcColor,
       text,
       imageData: imageData || "",
-    });
+    };
+    state.logHistory.push(entryObj);
 
     const row = document.createElement("div");
     row.className = `log-entry${isDead ? " is-dead" : ""}${isSpectator ? " is-spectator" : ""}`;
+    row.dataset.msgId = msgId;
 
     const timeSpan = document.createElement("span");
     timeSpan.className = "log-time";
@@ -1342,8 +1352,9 @@
 
       if (text) {
         const msgSpan = document.createElement("span");
+        msgSpan.className = "log-text";
         msgSpan.textContent = text;
-        if (resolvedNpcColor) msgSpan.style.color = resolvedNpcColor;
+        if (resolvedNpcColor && !isDead) msgSpan.style.color = resolvedNpcColor;
         row.appendChild(msgSpan);
       }
 
@@ -1380,10 +1391,100 @@
       row.appendChild(msgSpan);
     }
 
+    if (edited) {
+      const edTag = document.createElement("span");
+      edTag.className = "log-edited-tag";
+      edTag.textContent = "(수정됨)";
+      row.appendChild(edTag);
+    }
+
+    const canModifyMsg =
+      (kind === "chat" || kind === "image") &&
+      (state.isHost || (!isGm && !isNpc && sender === state.myName));
+    if (canModifyMsg) {
+      const actions = document.createElement("span");
+      actions.className = "log-actions";
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "log-action-btn";
+      editBtn.textContent = "수정";
+      editBtn.addEventListener("click", () => {
+        const curEntry = state.logHistory.find((h) => h.id === msgId);
+        const curText = curEntry ? curEntry.text : text;
+        const next = prompt("메시지 수정:", curText);
+        if (next === null) return;
+        const trimmed = next.trim();
+        if (!trimmed && kind === "chat") return;
+        if (state.isHost) {
+          applyMessageEdit(msgId, trimmed);
+          broadcast({ type: "msg-edit", id: msgId, text: trimmed });
+        } else if (state.hostConn && state.hostConn.open) {
+          state.hostConn.send({ type: "msg-edit", id: msgId, text: trimmed });
+        }
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "log-action-btn is-delete";
+      delBtn.textContent = "삭제";
+      delBtn.addEventListener("click", () => {
+        if (state.isHost) {
+          applyMessageDelete(msgId);
+          broadcast({ type: "msg-delete", id: msgId });
+        } else if (state.hostConn && state.hostConn.open) {
+          state.hostConn.send({ type: "msg-delete", id: msgId });
+        }
+      });
+
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      row.appendChild(actions);
+    }
+
     sessionLog.appendChild(row);
     if (!skipScroll) {
       sessionLog.scrollTop = sessionLog.scrollHeight;
     }
+  }
+
+  function applyMessageEdit(msgId, newText) {
+    const entry = state.logHistory.find((h) => h.id === msgId);
+    if (entry) {
+      entry.text = newText;
+      entry.edited = true;
+    }
+    const row = sessionLog.querySelector(`.log-entry[data-msg-id="${CSS.escape(msgId)}"]`);
+    if (!row) return;
+    let textEl = row.querySelector(".log-text");
+    if (!textEl) {
+      textEl = document.createElement("span");
+      textEl.className = "log-text";
+      const imgWrap = row.querySelector(".log-image-wrap");
+      if (imgWrap) {
+        row.insertBefore(textEl, imgWrap);
+      } else {
+        row.appendChild(textEl);
+      }
+    }
+    textEl.textContent = newText;
+    if (!row.querySelector(".log-edited-tag")) {
+      const edTag = document.createElement("span");
+      edTag.className = "log-edited-tag";
+      edTag.textContent = "(수정됨)";
+      const actionsEl = row.querySelector(".log-actions");
+      if (actionsEl) {
+        row.insertBefore(edTag, actionsEl);
+      } else {
+        row.appendChild(edTag);
+      }
+    }
+  }
+
+  function applyMessageDelete(msgId) {
+    state.logHistory = state.logHistory.filter((h) => h.id !== msgId);
+    const row = sessionLog.querySelector(`.log-entry[data-msg-id="${CSS.escape(msgId)}"]`);
+    if (row) row.remove();
   }
 
   // === Tab & Slot UI ===
@@ -2241,6 +2342,7 @@
       imageData: state.mapState.imageData || "",
       scale: Number(state.mapState.scale) || 100,
       isometric: Boolean(state.mapState.isometric),
+      markers: JSON.parse(JSON.stringify(state.mapState.markers || [])),
     };
     if (existing) {
       Object.assign(existing, snapshot);
@@ -2250,7 +2352,7 @@
     savedMapNameInput.value = "";
     renderSavedMapsSelect();
     savedMapSelect.value = snapshot.id;
-    hostLogAndBroadcast(`🗺 맵 [${name}]이(가) 저장되었습니다.`);
+    hostLogAndBroadcast(`🗺 맵 [${name}]이(가) 마커 정보와 함께 저장되었습니다.`);
   });
 
   btnLoadSavedMap.addEventListener("click", () => {
@@ -2258,13 +2360,17 @@
     const id = savedMapSelect.value;
     const found = state.savedMaps.find((m) => m.id === id);
     if (!found) return;
-    // 마커 정보는 유지하고 맵 배경/크기/아이소매트릭 설정만 전환
     state.mapState.imageData = found.imageData || "";
     state.mapState.scale = Number(found.scale) || 100;
     state.mapState.isometric = Boolean(found.isometric);
+    state.mapState.markers = Array.isArray(found.markers)
+      ? JSON.parse(JSON.stringify(found.markers))
+      : [];
+    state.selectedMarkerId = null;
     renderMap();
+    renderCharacterSheet();
     syncMapToAll();
-    hostLogAndBroadcast(`🗺 맵이 [${found.name}](으)로 전환되었습니다. (마커 유지)`);
+    hostLogAndBroadcast(`🗺 맵이 [${found.name}](으)로 전환되었습니다.`);
   });
 
   btnDeleteSavedMap.addEventListener("click", () => {
@@ -3867,15 +3973,32 @@
         authenticatedSlot.lastActionAt = now;
       }
 
+      if (data.type === "typing") {
+        const isTyping = Boolean(data.isTyping);
+        setUserTyping(authenticatedSlot.name, isTyping);
+        broadcast(
+          { type: "typing", sender: authenticatedSlot.name, isTyping },
+          conn.peer
+        );
+        return;
+      }
+
       if (data.type === "chat") {
+        setUserTyping(authenticatedSlot.name, false);
+        broadcast(
+          { type: "typing", sender: authenticatedSlot.name, isTyping: false },
+          conn.peer
+        );
         const text = String(data.text || "").trim();
         if (!text) return;
         const dead = isPlayerDead(authenticatedSlot);
         const spectator = isPlayerSpectator(authenticatedSlot);
         const isEgoist =
           getSanityBreakState(authenticatedSlot.sheet)?.title === "이기주의";
+        const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         const packet = {
           type: "chat",
+          id: msgId,
           sender: authenticatedSlot.name,
           isGm: false,
           isDead: dead,
@@ -3883,6 +4006,7 @@
           text,
         };
         appendLog({
+          id: msgId,
           kind: "chat",
           sender: packet.sender,
           isGm: false,
@@ -3903,8 +4027,10 @@
         const spectator = isPlayerSpectator(authenticatedSlot);
         const isEgoist =
           getSanityBreakState(authenticatedSlot.sheet)?.title === "이기주의";
+        const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         const packet = {
           type: "chat-image",
+          id: msgId,
           sender: authenticatedSlot.name,
           isGm: false,
           isNpc: false,
@@ -3914,6 +4040,7 @@
           imageData,
         };
         appendLog({
+          id: msgId,
           kind: "image",
           sender: packet.sender,
           isGm: false,
@@ -3926,6 +4053,32 @@
           conn.send(packet);
         } else {
           broadcast(packet);
+        }
+      } else if (data.type === "msg-edit") {
+        const msgId = String(data.id || "");
+        const newText = String(data.text || "").trim();
+        const entry = state.logHistory.find((h) => h.id === msgId);
+        if (
+          entry &&
+          !entry.isGm &&
+          !entry.isNpc &&
+          entry.sender === authenticatedSlot.name &&
+          (newText || entry.kind === "image")
+        ) {
+          applyMessageEdit(msgId, newText);
+          broadcast({ type: "msg-edit", id: msgId, text: newText });
+        }
+      } else if (data.type === "msg-delete") {
+        const msgId = String(data.id || "");
+        const entry = state.logHistory.find((h) => h.id === msgId);
+        if (
+          entry &&
+          !entry.isGm &&
+          !entry.isNpc &&
+          entry.sender === authenticatedSlot.name
+        ) {
+          applyMessageDelete(msgId);
+          broadcast({ type: "msg-delete", id: msgId });
         }
       } else if (data.type === "battle-action") {
         handlePlayerBattleAction(authenticatedSlot, data);
@@ -3960,6 +4113,12 @@
         authenticatedSlot.connected = false;
         authenticatedSlot.peerId = null;
         state.connections.delete(conn.peer);
+        setUserTyping(authenticatedSlot.name, false);
+        broadcast({
+          type: "typing",
+          sender: authenticatedSlot.name,
+          isTyping: false,
+        });
         syncRosterToAll();
         const leaveMsg = `${authenticatedSlot.name} 님의 연결이 종료되었습니다.`;
         appendLog({ kind: "system", text: leaveMsg });
@@ -4164,7 +4323,9 @@
         } else if (data.type === "system") {
           appendLog({ kind: "system", text: data.text });
         } else if (data.type === "chat") {
+          setUserTyping(String(data.sender || ""), false);
           appendLog({
+            id: data.id || "",
             kind: "chat",
             sender: data.sender,
             isGm: data.isGm,
@@ -4175,7 +4336,9 @@
             text: data.text,
           });
         } else if (data.type === "chat-image") {
+          setUserTyping(String(data.sender || ""), false);
           appendLog({
+            id: data.id || "",
             kind: "image",
             sender: data.sender,
             isGm: data.isGm,
@@ -4186,6 +4349,10 @@
             text: data.text,
             imageData: data.imageData,
           });
+        } else if (data.type === "msg-edit") {
+          applyMessageEdit(String(data.id || ""), String(data.text || ""));
+        } else if (data.type === "msg-delete") {
+          applyMessageDelete(String(data.id || ""));
         } else if (data.type === "battle-action") {
         handlePlayerBattleAction(authenticatedSlot, data);
       } else if (data.type === "dice") {
@@ -4257,6 +4424,8 @@
             data.entries.forEach((entry) => appendLog(entry));
             appendLog({ kind: "system", text: "--- 불러온 로그 끝 ---" });
           }
+        } else if (data.type === "typing") {
+          setUserTyping(String(data.sender || ""), Boolean(data.isTyping));
         } else if (data.type === "kicked") {
           alert(data.reason || "세션에서 퇴장되었습니다.");
           leaveRoom();
@@ -5126,9 +5295,14 @@
     }
   }
 
+  function getActiveBattleKey() {
+    if (state.battle.tempActiveKey) return state.battle.tempActiveKey;
+    return state.battle.turnOrder?.[state.battle.turnIndex] || "";
+  }
+
   function advanceBattleTurn() {
     if (!state.isHost || !state.battle.active) return;
-    const finishedKey = state.battle.turnOrder?.[state.battle.turnIndex];
+    const finishedKey = getActiveBattleKey();
     if (finishedKey) {
       if (state.battle.unitStates?.[finishedKey]?.guarding) {
         hostLogAndBroadcast(
@@ -5137,6 +5311,23 @@
       } else {
         replenishDiceForUnit(finishedKey);
       }
+    }
+
+    if (Array.isArray(state.battle.tempTurnStack) && state.battle.tempTurnStack.length > 0) {
+      const popped = state.battle.tempTurnStack.pop();
+      const prevTop =
+        state.battle.tempTurnStack[state.battle.tempTurnStack.length - 1];
+      state.battle.tempActiveKey = prevTop ? prevTop.tempKey : "";
+      if (!prevTop) {
+        state.battle.phase = popped.originalPhase;
+        state.battle.turnIndex = popped.originalIndex;
+      }
+      const resumedKey = getActiveBattleKey();
+      hostLogAndBroadcast(
+        `↩ [임시 턴 종료] ${getUnitDisplayName(popped.tempKey)}의 턴이 끝나고 ${getUnitDisplayName(resumedKey)}의 차례로 복귀했습니다.`
+      );
+      syncBattleStateToAll();
+      return;
     }
 
     let nextIdx = state.battle.turnIndex + 1;
@@ -5285,6 +5476,13 @@
       (p) => p.name === "장애 - 외상성 하악골 결손"
     );
     const critRoll = options.forceCrit ? 1 : Math.floor(Math.random() * 20) + 1;
+    if (!options.forceCrit && (critRoll === 19 || critRoll === 20)) {
+      hostLogAndBroadcast(
+        `💨 빗나감! (치명타 판정 d20 = ${critRoll}) — ${getUnitDisplayName(targetKey)}에게 적중하지 않았습니다!`
+      );
+      syncBattleStateToAll();
+      return -1;
+    }
     const critThreshold = Math.max(
       1,
       2 + (Number(options.critBonus) || 0) - (hasJawDefect ? 1 : 0)
@@ -6156,6 +6354,7 @@
           sheet.personalityType === "순수" ||
           (sheet.passives || []).some((p) => p.name === "성격 - 순수");
         if (
+          dealt >= 0 &&
           isPure &&
           targetKey.startsWith("enemy:") &&
           Number(getUnitSheet(targetKey).hp) <= 0
@@ -6199,20 +6398,22 @@
             }
           }
         }
-        if (skill.returnDiceOnHit && consumedDiceObjs.length > 0) {
-          uState.dicePool = [...uState.dicePool, ...consumedDiceObjs];
-          hostLogAndBroadcast(
-            `↩ [${skill.name}] 적중 효과로 사용한 주사위(${consumedDiceObjs.map((d) => d.value).join(", ")})를 돌려받았습니다!`
-          );
-        }
-        if (skill.refundOneOnHit && consumedDiceObjs.length > 0) {
-          const best = consumedDiceObjs.reduce((a, b) =>
-            b.value > a.value ? b : a
-          );
-          uState.dicePool = [...uState.dicePool, best];
-          hostLogAndBroadcast(
-            `↩ [${skill.name}] 효과로 주사위(${best.value}) 1개를 돌려받았습니다!`
-          );
+        if (dealt >= 0) {
+          if (skill.returnDiceOnHit && consumedDiceObjs.length > 0) {
+            uState.dicePool = [...uState.dicePool, ...consumedDiceObjs];
+            hostLogAndBroadcast(
+              `↩ [${skill.name}] 적중 효과로 사용한 주사위(${consumedDiceObjs.map((d) => d.value).join(", ")})를 돌려받았습니다!`
+            );
+          }
+          if (skill.refundOneOnHit && consumedDiceObjs.length > 0) {
+            const best = consumedDiceObjs.reduce((a, b) =>
+              b.value > a.value ? b : a
+            );
+            uState.dicePool = [...uState.dicePool, best];
+            hostLogAndBroadcast(
+              `↩ [${skill.name}] 효과로 주사위(${best.value}) 1개를 돌려받았습니다!`
+            );
+          }
         }
         // [총기] 사용 횟수(탄약) 소비 및 0발 시 재장전 전환
         if (
@@ -6260,7 +6461,7 @@
     if (!state.isHost || !state.battle.active) return;
     if (state.battle.forceControl) return;
     const playerKey = `player:${slot.name}`;
-    const activeKey = state.battle.turnOrder[state.battle.turnIndex];
+    const activeKey = getActiveBattleKey();
     if (activeKey !== playerKey) return;
 
     if (data.action === "skill") {
@@ -6328,7 +6529,7 @@
       return;
     }
 
-    const activeKey = state.battle.turnOrder?.[state.battle.turnIndex];
+    const activeKey = getActiveBattleKey();
 
     keys.forEach((key) => {
       const entry = getSheetEntryByKey(key);
@@ -6449,7 +6650,7 @@
     renderBattleUnitCards(visibleEnemies, battleEnemyList, true);
     renderBattleUnitCards(state.battle.allies, battleAllyList, false);
 
-    const activeKey = state.battle.turnOrder?.[state.battle.turnIndex] || "";
+    const activeKey = getActiveBattleKey();
     const phaseLabel = state.battle.phase === "enemy" ? "적 턴" : "플레이어 턴";
     const fieldMap = {
       normal: "기본",
@@ -6464,14 +6665,20 @@
     colonyDangerPill.classList.toggle("hidden", dangerVal <= 0);
     battleRoundPill.textContent = `라운드 ${state.battle.round || 1} · ${phaseLabel}`;
     battleTurnPill.textContent = activeKey
-      ? `차례: ${getUnitDisplayName(activeKey)}`
+      ? state.battle.tempActiveKey
+        ? `임시 차례: ${getUnitDisplayName(activeKey)}`
+        : `차례: ${getUnitDisplayName(activeKey)}`
       : "차례: 없음";
 
     const uState = state.battle.unitStates?.[activeKey] || { dicePool: [] };
     const isMyTurn = activeKey === `player:${state.myName}`;
     const canAct = state.isHost || (!isForced && isMyTurn);
     battleTurnControls.classList.toggle("hidden", !canAct);
-    if (state.isHost && state.battle.phase === "enemy" && battleSkillBox) {
+    if (
+      state.isHost &&
+      (state.battle.phase === "enemy" || activeKey.startsWith("enemy:")) &&
+      battleSkillBox
+    ) {
       battleSkillBox.classList.remove("hidden");
     }
     if (battleForcedNotice) {
@@ -6628,7 +6835,7 @@
       const isAllyTarget = Boolean(selSkill?.targetAlly);
       const targetPool = isAllyTarget
         ? state.battle.allies.filter((k) => k !== activeKey)
-        : state.battle.phase === "enemy"
+        : activeKey.startsWith("enemy:")
         ? state.battle.allies
         : visibleEnemies;
       battleTargetSelect.innerHTML = "";
@@ -6648,7 +6855,7 @@
 
   function sendOrExecBattleAction(payload) {
     if (state.isHost) {
-      const activeKey = state.battle.turnOrder[state.battle.turnIndex];
+      const activeKey = getActiveBattleKey();
       if (!activeKey) return;
       if (payload.action === "skill") {
         executeUnitSkill(
@@ -6803,6 +7010,39 @@
     syncBattleStateToAll();
   });
 
+  if (btnGmTempTurn) {
+    btnGmTempTurn.addEventListener("click", () => {
+      if (!state.isHost || !state.battle.active) return;
+      const targetKey = battleGmTarget.value;
+      const curActive = getActiveBattleKey();
+      if (!targetKey || targetKey === curActive || isUnitIncapacitated(targetKey)) {
+        return;
+      }
+      if (!Array.isArray(state.battle.tempTurnStack)) {
+        state.battle.tempTurnStack = [];
+      }
+      state.battle.tempTurnStack.push({
+        originalKey: curActive,
+        originalPhase: state.battle.phase,
+        originalIndex: state.battle.turnIndex,
+        tempKey: targetKey,
+      });
+      state.battle.tempActiveKey = targetKey;
+      const prevU = state.battle.unitStates[targetKey] || { dicePool: [] };
+      state.battle.unitStates[targetKey] = {
+        ...prevU,
+        usedSkills: [],
+        skillUseCounts: {},
+        guarding: false,
+        actionsUsed: 0,
+      };
+      hostLogAndBroadcast(
+        `⏭ [GM 임시 턴] ${getUnitDisplayName(curActive)} → ${getUnitDisplayName(targetKey)}에게 임시로 턴을 넘겼습니다. (턴 종료 시 복귀)`
+      );
+      syncBattleStateToAll();
+    });
+  }
+
   btnGmDealDmg.addEventListener("click", () => {
     if (!state.isHost) return;
     const targetKey = battleGmTarget.value;
@@ -6854,6 +7094,39 @@
     );
     syncBattleStateToAll();
   });
+
+  if (btnGmTempTurn) {
+    btnGmTempTurn.addEventListener("click", () => {
+      if (!state.isHost || !state.battle.active) return;
+      const targetKey = battleGmTarget.value;
+      const curActive = getActiveBattleKey();
+      if (!targetKey || targetKey === curActive || isUnitIncapacitated(targetKey)) {
+        return;
+      }
+      if (!Array.isArray(state.battle.tempTurnStack)) {
+        state.battle.tempTurnStack = [];
+      }
+      state.battle.tempTurnStack.push({
+        originalKey: curActive,
+        originalPhase: state.battle.phase,
+        originalIndex: state.battle.turnIndex,
+        tempKey: targetKey,
+      });
+      state.battle.tempActiveKey = targetKey;
+      const prevU = state.battle.unitStates[targetKey] || { dicePool: [] };
+      state.battle.unitStates[targetKey] = {
+        ...prevU,
+        usedSkills: [],
+        skillUseCounts: {},
+        guarding: false,
+        actionsUsed: 0,
+      };
+      hostLogAndBroadcast(
+        `⏭ [GM 임시 턴] ${getUnitDisplayName(curActive)} → ${getUnitDisplayName(targetKey)}에게 임시로 턴을 넘겼습니다. (턴 종료 시 복귀)`
+      );
+      syncBattleStateToAll();
+    });
+  }
 
   function populateBattleSetupModal() {
     clearError(battleSetupError);
@@ -7287,18 +7560,96 @@
     }
   });
 
-  // === Room Actions (Chat, Chat Image, Dice, Log Export/Import, Copy, Leave) ===
+  // === Room Actions (Chat, Typing Indicator, Chat Image, Dice, Log Export/Import, Copy, Leave) ===
+  const typingUsers = new Map();
+  let myTypingTimer = null;
+  let myTypingActive = false;
+  let lastTypingSentAt = 0;
+
+  function renderTypingIndicator() {
+    if (!typingIndicator) return;
+    const names = Array.from(typingUsers.keys()).filter(Boolean);
+    if (names.length === 0) {
+      typingIndicator.textContent = "";
+      typingIndicator.classList.add("hidden");
+    } else {
+      typingIndicator.textContent = `✎ ${names.join(", ")} 님이 입력 중...`;
+      typingIndicator.classList.remove("hidden");
+    }
+  }
+
+  function setUserTyping(name, isTyping) {
+    const clean = String(name || "").trim();
+    if (!clean) return;
+    const prevTimer = typingUsers.get(clean);
+    if (prevTimer) clearTimeout(prevTimer);
+    if (isTyping) {
+      const tid = setTimeout(() => {
+        typingUsers.delete(clean);
+        renderTypingIndicator();
+      }, 3200);
+      typingUsers.set(clean, tid);
+    } else {
+      typingUsers.delete(clean);
+    }
+    renderTypingIndicator();
+  }
+
+  function sendTypingStatus(isTyping) {
+    if (state.isHost) {
+      const sender = getActiveGmSpeaker().sender;
+      setUserTyping(sender, isTyping);
+      broadcast({ type: "typing", sender, isTyping });
+    } else if (state.hostConn && state.hostConn.open) {
+      state.hostConn.send({ type: "typing", isTyping });
+    }
+  }
+
+  chatInput.addEventListener("input", () => {
+    const hasText = chatInput.value.trim().length > 0;
+    if (myTypingTimer) {
+      clearTimeout(myTypingTimer);
+      myTypingTimer = null;
+    }
+    if (!hasText) {
+      if (myTypingActive) {
+        myTypingActive = false;
+        sendTypingStatus(false);
+      }
+      return;
+    }
+    myTypingTimer = setTimeout(() => {
+      myTypingActive = false;
+      sendTypingStatus(false);
+    }, 3000);
+    const now = Date.now();
+    if (!myTypingActive || now - lastTypingSentAt > 1200) {
+      myTypingActive = true;
+      lastTypingSentAt = now;
+      sendTypingStatus(true);
+    }
+  });
+
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = chatInput.value.trim();
     if (!text) return;
     if (!checkPlayerSlowmode()) return;
     chatInput.value = "";
+    if (myTypingTimer) {
+      clearTimeout(myTypingTimer);
+      myTypingTimer = null;
+    }
+    if (myTypingActive) {
+      myTypingActive = false;
+      sendTypingStatus(false);
+    }
 
     if (state.isHost) {
       const { sender, isGm, isNpc, npcColor } = getActiveGmSpeaker();
-      const packet = { type: "chat", sender, isGm, isNpc, npcColor, text };
-      appendLog({ kind: "chat", sender, isGm, isNpc, npcColor, text });
+      const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const packet = { type: "chat", id: msgId, sender, isGm, isNpc, npcColor, text };
+      appendLog({ id: msgId, kind: "chat", sender, isGm, isNpc, npcColor, text });
       broadcast(packet);
     } else if (state.hostConn && state.hostConn.open) {
       state.hostConn.send({ type: "chat", text });
@@ -7321,8 +7672,10 @@
 
     if (state.isHost) {
       const { sender, isGm, isNpc, npcColor } = getActiveGmSpeaker();
+      const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const packet = {
         type: "chat-image",
+        id: msgId,
         sender,
         isGm,
         isNpc,
@@ -7331,6 +7684,7 @@
         imageData,
       };
       appendLog({
+        id: msgId,
         kind: "image",
         sender,
         isGm,

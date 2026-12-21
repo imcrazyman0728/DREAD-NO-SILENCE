@@ -434,6 +434,7 @@
                 </select>
                 <input id="battle-gm-dice-val" type="number" value="6" min="1" max="20" aria-label="주사위 눈" title="지급할 주사위 눈" />
                 <button id="btn-gm-give-dice" class="btn btn-sm btn-outline" type="button">주사위 지급</button>
+                <button id="btn-gm-temp-turn" class="btn btn-sm btn-outline" type="button" title="선택한 대상에게 임시로 턴을 넘김 (종료 시 원래 차례로 복귀)">임시 턴 넘기기</button>
               </div>
             </div>
           </section>
@@ -463,6 +464,7 @@
           </div>
 
           <div id="session-log" class="session-log" aria-live="polite"></div>
+          <div id="typing-indicator" class="typing-indicator hidden"></div>
 
           <form id="chat-form" class="chat-input-row">
             <select id="speaker-select" class="speaker-select hidden" aria-label="화자 선택"></select>
