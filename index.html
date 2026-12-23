@@ -312,6 +312,9 @@
                     <option value="확산자">확산자 (HP 15 / AP 2)</option>
                     <option value="감염된 입주민">감염된 입주민 (HP 24 / AP 2)</option>
                     <option value="걷는 머리">걷는 머리 (HP 7 / AP 1)</option>
+                    <optgroup label="구조체 (중간보스 · 부위 보유)">
+                      <option value="장님 거인">장님 거인 (몸체 22 / 왼팔 30 / 오른팔 30)</option>
+                    </optgroup>
                   </select>
                   <button id="btn-spawn-enemy-preset" class="btn btn-sm btn-danger" type="button">프리셋 소환</button>
                 </div>
@@ -621,8 +624,18 @@
                 </div>
               </div>
 
+              <!-- 적/NPC 이름 변경 (GM 전용) -->
+              <div id="sheet-rename-row" class="npc-add-row hidden" style="margin-bottom:8px;">
+                <input id="sheet-entity-name" type="text" placeholder="적 / NPC 이름 변경" maxlength="32" />
+                <button id="btn-rename-entity" class="btn btn-sm btn-outline" type="button">이름 변경</button>
+              </div>
+
               <!-- 적 전용 설정 (적 마커 선택 시 표시) -->
               <div id="sheet-section-enemy" class="sheet-grid-enemy hidden">
+                <div class="sheet-field">
+                  <label for="sheet-enemy-epithet">적 이명 (전투 시 이름 위 표시)</label>
+                  <input id="sheet-enemy-epithet" data-sheet-field="epithet" type="text" placeholder="예: 11층의 포식자" maxlength="32" />
+                </div>
                 <div class="sheet-field">
                   <label for="sheet-enemy-category">적 유형 (처치 경험치)</label>
                   <select id="sheet-enemy-category" data-sheet-field="enemyCategory">
@@ -688,6 +701,7 @@
                 <div id="passive-add-form" class="trait-add-row hidden">
                   <input id="passive-name-input" type="text" placeholder="패시브 이름" maxlength="32" />
                   <input id="passive-desc-input" type="text" placeholder="패시브 효과 설명" maxlength="160" />
+                  <input id="passive-flavor-input" type="text" placeholder="플레이버 텍스트 (선택)" maxlength="180" />
                   <button id="btn-add-passive" class="btn btn-sm btn-primary" type="button">추가</button>
                 </div>
                 <ul id="passive-list" class="trait-list"></ul>
@@ -737,6 +751,7 @@
                     <option value="fire">화염/인화성 (발화)</option>
                   </select>
                   <input id="skill-desc-input" class="skill-desc-wide" type="text" placeholder="스킬 효과 설명 (예: [격발] 세트된 값만큼 피해)" maxlength="180" />
+                  <input id="skill-flavor-input" class="skill-desc-wide" type="text" placeholder="플레이버 텍스트 (선택)" maxlength="180" />
                   <button id="btn-add-skill" class="btn btn-sm btn-primary" type="button">추가</button>
                 </div>
                 <ul id="skill-list" class="trait-list"></ul>
@@ -822,6 +837,7 @@
                     <option value="fire">화염/인화성 (발화)</option>
                   </select>
                   <input id="item-desc-input" class="skill-desc-wide" type="text" placeholder="소지품 / 부여 효과 설명" maxlength="180" />
+                  <input id="item-flavor-input" class="skill-desc-wide" type="text" placeholder="플레이버 텍스트 (선택)" maxlength="180" />
                   <button id="btn-add-item" class="btn btn-sm btn-primary" type="button">소지품 추가</button>
                 </div>
                 <ul id="item-list" class="trait-list"></ul>

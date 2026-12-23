@@ -961,6 +961,14 @@ input:focus {
   word-break: break-word;
 }
 
+.trait-item-flavor {
+  margin-top: 4px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-style: italic;
+  word-break: break-word;
+}
+
 .trait-empty {
   padding: 14px;
   text-align: center;
@@ -1693,6 +1701,27 @@ input:focus {
 
 .battle-unit-card.is-dead {
   opacity: 0.55;
+}
+
+.battle-unit-card.is-subpart {
+  padding: 7px 8px;
+  gap: 4px;
+  border-style: dashed;
+}
+
+.battle-unit-card.is-subpart .battle-unit-name {
+  font-size: 0.8rem;
+}
+
+.battle-unit-epithet {
+  font-size: 0.7rem;
+  color: var(--accent);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .battle-unit-name {
