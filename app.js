@@ -50,6 +50,11 @@
   const btnTriggerOmen = document.getElementById("btn-trigger-omen");
   const omenBanner = document.getElementById("omen-banner");
   const btnTriggerBoss = document.getElementById("btn-trigger-boss");
+  const chapterTitleInput = document.getElementById("chapter-title-input");
+  const chapterTitleColor = document.getElementById("chapter-title-color");
+  const chapterSubtitleInput = document.getElementById("chapter-subtitle-input");
+  const chapterSubtitleColor = document.getElementById("chapter-subtitle-color");
+  const btnTriggerChapter = document.getElementById("btn-trigger-chapter");
   const btnOpenBattleMenu = document.getElementById("btn-open-battle-menu");
   const mapCard = document.getElementById("map-card");
   const battleCard = document.getElementById("battle-card");
@@ -118,6 +123,9 @@
   const bossSmileRight = document.getElementById("boss-smile-right");
   const bossTitleImg = document.getElementById("boss-title-img");
   const bossSubtitle = document.getElementById("boss-subtitle");
+  const chapterIntroOverlay = document.getElementById("chapter-intro-overlay");
+  const chapterIntroTitle = document.getElementById("chapter-intro-title");
+  const chapterIntroSubtitle = document.getElementById("chapter-intro-subtitle");
   const typingIndicator = document.getElementById("typing-indicator");
   const btnExportSession = document.getElementById("btn-export-session");
   const btnImportSession = document.getElementById("btn-import-session");
@@ -4711,6 +4719,8 @@
           triggerOmenEffect();
         } else if (data.type === "boss-intro-trigger") {
           triggerBossIntro();
+        } else if (data.type === "chapter-intro-trigger") {
+          triggerChapterIntro(data);
         } else if (data.type === "battle-start") {
           if (data.battle) {
             state.battle = data.battle;
@@ -5108,6 +5118,134 @@
     triggerBossIntro();
     broadcast({ type: "boss-intro-trigger" });
   });
+
+  // === Chapter Start Intro Effect ===
+  let chapterTimers = [];
+  let chapterTypeInterval = null;
+  const typingSfxPool = Array.from({ length: 4 }, () => {
+    const a = new Audio("assets/typing-sfx.mp3");
+    a.volume = 0.6;
+    return a;
+  });
+  let typingSfxIdx = 0;
+
+  function playTypingSfx() {
+    try {
+      const audio = typingSfxPool[typingSfxIdx % typingSfxPool.length];
+      typingSfxIdx += 1;
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+    } catch {}
+  }
+
+  function resetChapterIntro() {
+    chapterTimers.forEach((t) => clearTimeout(t));
+    chapterTimers = [];
+    if (chapterTypeInterval) {
+      clearInterval(chapterTypeInterval);
+      chapterTypeInterval = null;
+    }
+    if (!chapterIntroOverlay) return;
+    chapterIntroOverlay.classList.add("hidden");
+    chapterIntroOverlay.classList.remove("is-visible", "is-fading-out");
+    if (chapterIntroTitle) chapterIntroTitle.textContent = "";
+    if (chapterIntroSubtitle) chapterIntroSubtitle.textContent = "";
+  }
+
+  function triggerChapterIntro({
+    title = "",
+    titleColor = "#ffffff",
+    subtitle = "",
+    subtitleColor = "#d4a857",
+  } = {}) {
+    if (!chapterIntroOverlay) return;
+    resetChapterIntro();
+
+    const cleanTitle = String(title || "");
+    const cleanSub = String(subtitle || "");
+    chapterIntroTitle.style.color = sanitizeHexColor(titleColor) || "#ffffff";
+    chapterIntroSubtitle.style.color = sanitizeHexColor(subtitleColor) || "#d4a857";
+
+    // 1. 약간 반투명하게 암전
+    chapterIntroOverlay.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      chapterIntroOverlay.classList.add("is-visible");
+    });
+
+    const fadeOutAll = () => {
+      // 4. 완료 약 3초 뒤 모두 동시에 천천히 페이드 아웃
+      chapterTimers.push(
+        setTimeout(() => {
+          chapterIntroOverlay.classList.add("is-fading-out");
+          chapterIntroOverlay.classList.remove("is-visible");
+          chapterTimers.push(
+            setTimeout(() => {
+              resetChapterIntro();
+            }, 1550)
+          );
+        }, 3000)
+      );
+    };
+
+    const startSubtitleTyping = () => {
+      if (!cleanSub) {
+        fadeOutAll();
+        return;
+      }
+      let sIdx = 0;
+      chapterTypeInterval = setInterval(() => {
+        sIdx += 1;
+        const ch = cleanSub[sIdx - 1];
+        chapterIntroSubtitle.textContent = cleanSub.slice(0, sIdx);
+        if (ch && ch !== " ") playTypingSfx();
+        if (sIdx >= cleanSub.length) {
+          clearInterval(chapterTypeInterval);
+          chapterTypeInterval = null;
+          fadeOutAll();
+        }
+      }, 75);
+    };
+
+    // 2. 암전 후 제목 타이핑 (SCDream9)
+    chapterTimers.push(
+      setTimeout(() => {
+        if (!cleanTitle) {
+          startSubtitleTyping();
+          return;
+        }
+        let tIdx = 0;
+        chapterTypeInterval = setInterval(() => {
+          tIdx += 1;
+          const ch = cleanTitle[tIdx - 1];
+          chapterIntroTitle.textContent = cleanTitle.slice(0, tIdx);
+          if (ch && ch !== " ") playTypingSfx();
+          if (tIdx >= cleanTitle.length) {
+            clearInterval(chapterTypeInterval);
+            chapterTypeInterval = null;
+            // 3. 제목 완료 후 부제 타이핑 (SCDream1)
+            chapterTimers.push(setTimeout(startSubtitleTyping, 280));
+          }
+        }, 90);
+      }, 550)
+    );
+  }
+
+  if (btnTriggerChapter) {
+    btnTriggerChapter.addEventListener("click", () => {
+      if (!state.isHost) return;
+      const title = (chapterTitleInput?.value || "").trim();
+      const subtitle = (chapterSubtitleInput?.value || "").trim();
+      if (!title && !subtitle) return;
+      const payload = {
+        title,
+        titleColor: chapterTitleColor?.value || "#ffffff",
+        subtitle,
+        subtitleColor: chapterSubtitleColor?.value || "#d4a857",
+      };
+      triggerChapterIntro(payload);
+      broadcast({ type: "chapter-intro-trigger", ...payload });
+    });
+  }
 
   // === Battle Mode & Section-Looping YouTube BGM ===
   function parseYouTubeVideoId(url) {
