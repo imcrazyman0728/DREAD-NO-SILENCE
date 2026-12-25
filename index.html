@@ -458,6 +458,12 @@
                 <input id="battle-gm-dice-val" type="number" value="6" min="1" max="20" aria-label="주사위 눈" title="지급할 주사위 눈" />
                 <button id="btn-gm-give-dice" class="btn btn-sm btn-outline" type="button">주사위 지급</button>
                 <button id="btn-gm-temp-turn" class="btn btn-sm btn-outline" type="button" title="선택한 대상에게 임시로 턴을 넘김 (종료 시 원래 차례로 복귀)">임시 턴 넘기기</button>
+                <select id="battle-gm-add-unit" aria-label="전투 추가 대상 선택"></select>
+                <select id="battle-gm-add-side" aria-label="추가할 진영">
+                  <option value="enemy">적 진영</option>
+                  <option value="ally">아군 진영</option>
+                </select>
+                <button id="btn-gm-add-to-battle" class="btn btn-sm btn-primary" type="button">전투 추가</button>
               </div>
             </div>
           </section>

@@ -100,6 +100,9 @@
   const battleGmDiceVal = document.getElementById("battle-gm-dice-val");
   const btnGmGiveDice = document.getElementById("btn-gm-give-dice");
   const btnGmTempTurn = document.getElementById("btn-gm-temp-turn");
+  const battleGmAddUnit = document.getElementById("battle-gm-add-unit");
+  const battleGmAddSide = document.getElementById("battle-gm-add-side");
+  const btnGmAddToBattle = document.getElementById("btn-gm-add-to-battle");
   const battleSetupModal = document.getElementById("battle-setup-modal");
   const btnCloseBattleModal = document.getElementById("btn-close-battle-modal");
   const battleSetupForm = document.getElementById("battle-setup-form");
@@ -1419,11 +1422,24 @@
     return isPlayerDead(mySlot);
   }
 
+  function isMyCharacterSpectator() {
+    if (state.isHost) return false;
+    const mySlot = state.slots.find((s) => s.name === state.myName);
+    return isPlayerSpectator(mySlot);
+  }
+
   function updateDeadStateUI() {
     const dead = isMyCharacterDead();
-    deadStatusBadge.classList.toggle("hidden", !dead);
+    const spec = isMyCharacterSpectator();
+    const blocked = dead || spec;
+    deadStatusBadge.textContent = dead
+      ? "사망 (주사위 불가)"
+      : spec
+      ? "관전 (주사위 불가)"
+      : "";
+    deadStatusBadge.classList.toggle("hidden", !blocked);
     document.querySelectorAll(".dice-btn").forEach((btn) => {
-      btn.disabled = dead;
+      btn.disabled = blocked;
     });
   }
 
@@ -4424,12 +4440,20 @@
           broadcast({ type: "msg-delete", id: msgId });
         }
       } else if (data.type === "battle-action") {
+        if (isPlayerSpectator(authenticatedSlot)) return;
         handlePlayerBattleAction(authenticatedSlot, data);
       } else if (data.type === "dice") {
         if (isPlayerDead(authenticatedSlot)) {
           conn.send({
             type: "system",
             text: "사망 상태에서는 주사위를 굴릴 수 없습니다.",
+          });
+          return;
+        }
+        if (isPlayerSpectator(authenticatedSlot)) {
+          conn.send({
+            type: "system",
+            text: "관전 상태에서는 주사위를 굴릴 수 없습니다.",
           });
           return;
         }
@@ -7313,6 +7337,53 @@
       }
     }
 
+    if (state.isHost && battleGmAddUnit) {
+      const prevAddVal = battleGmAddUnit.value;
+      const inBattle = new Set([
+        ...(state.battle.enemies || []),
+        ...(state.battle.allies || []),
+      ]);
+      battleGmAddUnit.innerHTML = "";
+      state.slots.forEach((slot) => {
+        const k = `player:${slot.name}`;
+        if (inBattle.has(k)) return;
+        const opt = document.createElement("option");
+        opt.value = k;
+        opt.textContent = `${slot.name} (플레이어)`;
+        battleGmAddUnit.appendChild(opt);
+      });
+      state.npcs.forEach((npc) => {
+        const k = `npc:${npc.name}`;
+        if (inBattle.has(k)) return;
+        const opt = document.createElement("option");
+        opt.value = k;
+        opt.textContent = `${npc.name} (NPC)`;
+        battleGmAddUnit.appendChild(opt);
+      });
+      state.mapState.markers
+        .filter((m) => m.role === "enemy")
+        .forEach((m) => {
+          const k = `enemy:${m.id}`;
+          if (inBattle.has(k)) return;
+          const opt = document.createElement("option");
+          opt.value = k;
+          opt.textContent = `${m.name} (맵 적)`;
+          battleGmAddUnit.appendChild(opt);
+        });
+      Object.keys(ENEMY_PRESETS).forEach((presetKey) => {
+        const opt = document.createElement("option");
+        opt.value = `preset:${presetKey}`;
+        opt.textContent = `[프리셋 소환] ${presetKey}`;
+        battleGmAddUnit.appendChild(opt);
+      });
+      if (
+        prevAddVal &&
+        Array.from(battleGmAddUnit.options).some((o) => o.value === prevAddVal)
+      ) {
+        battleGmAddUnit.value = prevAddVal;
+      }
+    }
+
     // Populate skill & target selectors for active unit
     const skills = getEffectiveSkills(activeSheet);
     const prevSkillVal =
@@ -7581,66 +7652,6 @@
     syncBattleStateToAll();
   });
 
-  btnGmGiveDice.addEventListener("click", () => {
-    if (!state.isHost || !state.battle.active) return;
-    const targetKey = battleGmTarget.value;
-    if (!targetKey) return;
-    const stat = battleGmDiceStat.value || "any";
-    const val = Math.max(1, Math.min(20, Number(battleGmDiceVal.value) || 6));
-    const uState = state.battle.unitStates[targetKey] || {
-      dicePool: [],
-      usedSkills: [],
-      skillUseCounts: {},
-    };
-    uState.dicePool = [
-      ...(uState.dicePool || []),
-      {
-        id: `d-gm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        stat,
-        value: val,
-      },
-    ];
-    state.battle.unitStates[targetKey] = uState;
-    const statNames = { str: "힘", wis: "지력", agi: "민첩", any: "주사위" };
-    hostLogAndBroadcast(
-      `🎲 [GM 지급] ${getUnitDisplayName(targetKey)}에게 ${statNames[stat] || "주사위"} ${val} 주사위 1개를 지급했습니다.`
-    );
-    syncBattleStateToAll();
-  });
-
-  if (btnGmTempTurn) {
-    btnGmTempTurn.addEventListener("click", () => {
-      if (!state.isHost || !state.battle.active) return;
-      const targetKey = battleGmTarget.value;
-      const curActive = getActiveBattleKey();
-      if (!targetKey || targetKey === curActive || isUnitIncapacitated(targetKey)) {
-        return;
-      }
-      if (!Array.isArray(state.battle.tempTurnStack)) {
-        state.battle.tempTurnStack = [];
-      }
-      state.battle.tempTurnStack.push({
-        originalKey: curActive,
-        originalPhase: state.battle.phase,
-        originalIndex: state.battle.turnIndex,
-        tempKey: targetKey,
-      });
-      state.battle.tempActiveKey = targetKey;
-      const prevU = state.battle.unitStates[targetKey] || { dicePool: [] };
-      state.battle.unitStates[targetKey] = {
-        ...prevU,
-        usedSkills: [],
-        skillUseCounts: {},
-        guarding: false,
-        actionsUsed: 0,
-      };
-      hostLogAndBroadcast(
-        `⏭ [GM 임시 턴] ${getUnitDisplayName(curActive)} → ${getUnitDisplayName(targetKey)}에게 임시로 턴을 넘겼습니다. (턴 종료 시 복귀)`
-      );
-      syncBattleStateToAll();
-    });
-  }
-
   btnGmDealDmg.addEventListener("click", () => {
     if (!state.isHost) return;
     const targetKey = battleGmTarget.value;
@@ -7726,6 +7737,74 @@
     });
   }
 
+  if (btnGmAddToBattle) {
+    btnGmAddToBattle.addEventListener("click", () => {
+      if (!state.isHost || !state.battle.active) return;
+      const rawVal = battleGmAddUnit?.value || "";
+      const side = battleGmAddSide?.value === "ally" ? "ally" : "enemy";
+      if (!rawVal) return;
+
+      let baseKey = rawVal;
+      if (rawVal.startsWith("preset:")) {
+        const presetKey = rawVal.slice(7);
+        const offset = (state.mapState.markers.length % 5) * 6;
+        const marker = createEnemyPresetMarker(presetKey, 45 + offset, 45 + offset);
+        if (!marker) return;
+        baseKey = `enemy:${marker.id}`;
+      }
+
+      const addedKeys = [baseKey];
+      if (baseKey.startsWith("enemy:")) {
+        const markerId = baseKey.slice(6);
+        const entry = getSheetEntryByKey(baseKey);
+        const parts = entry?.marker?.enemySheet?.parts;
+        if (Array.isArray(parts) && parts.length > 0) {
+          parts.forEach((_, pIdx) => addedKeys.push(`part:${markerId}:${pIdx}`));
+        }
+      }
+
+      const targetList = side === "ally" ? state.battle.allies : state.battle.enemies;
+      const statNamesInit = { str: "힘", wis: "지력", agi: "민첩", any: "주사위" };
+      let addedCount = 0;
+
+      addedKeys.forEach((k) => {
+        if (targetList.includes(k)) return;
+        targetList.push(k);
+        addedCount++;
+
+        const uSheet = { ...getUnitSheet(k), shield: 0, powerBuff: 0 };
+        saveUnitSheet(k, uSheet);
+
+        const pool = isEnemyUnitKey(k) ? rollD6PoolForEnemy(k) : rollD6PoolForAlly(k);
+        state.battle.unitStates[k] = {
+          ...(state.battle.unitStates[k] || {}),
+          dicePool: pool,
+          usedSkills: [],
+          skillUseCounts: {},
+          guarding: false,
+          retreated: false,
+          actionsUsed: 0,
+        };
+        if (state.battle.phase === side && !state.battle.turnOrder.includes(k)) {
+          state.battle.turnOrder.push(k);
+        }
+        const summary =
+          pool.length > 0
+            ? pool.map((d) => `${statNamesInit[d.stat] || "주사위"} ${d.value}`).join(", ")
+            : "주사위 없음";
+        hostLogAndBroadcast(
+          `➕ [전투 합류] ${getUnitDisplayName(k)}이(가) ${side === "ally" ? "플레이어" : "적"} 진영에 합류! (초기 주사위: ${summary})`
+        );
+      });
+
+      if (addedCount > 0) {
+        syncMapToAll();
+        syncRosterToAll();
+        syncBattleStateToAll();
+      }
+    });
+  }
+
   function populateBattleSetupModal() {
     clearError(battleSetupError);
     battlePickAllies.innerHTML = "";
@@ -7744,7 +7823,7 @@
       cb.type = "checkbox";
       cb.className = "battle-ally-cb";
       cb.value = `player:${slot.name}`;
-      cb.checked = !isPlayerDead(slot);
+      cb.checked = !isPlayerDead(slot) && !isPlayerSpectator(slot);
       const span = document.createElement("span");
       span.textContent = `${slot.name} (플레이어)`;
       lbl.appendChild(cb);
@@ -8316,7 +8395,7 @@
 
   document.querySelectorAll(".dice-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (isMyCharacterDead()) return;
+      if (isMyCharacterDead() || isMyCharacterSpectator()) return;
       if (!checkPlayerSlowmode()) return;
       const sides = Number(btn.dataset.sides) || 20;
       if (state.isHost) {
